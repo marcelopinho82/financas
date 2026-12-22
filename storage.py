@@ -4,6 +4,7 @@ from __future__ import annotations
 import base64
 import json
 import os
+import re
 from pathlib import Path
 
 import requests
@@ -77,8 +78,14 @@ class GitHub:
         return r.json()["content"]["sha"]
 
 
+def nome_repo(valor: str) -> str:
+    """Aceita dono/nome, URL https ou endereço git@, com ou sem .git."""
+    v = valor.strip().rstrip("/").removesuffix(".git")
+    return re.sub(r"^(https?://github\.com/|git@github\.com:)", "", v)
+
+
 def criar():
     token, repo = os.getenv("GITHUB_TOKEN"), os.getenv("GITHUB_REPO")
     if token and repo:
-        return GitHub(token, repo, os.getenv("GITHUB_PATH", "dados.json"))
+        return GitHub(token.strip(), nome_repo(repo), os.getenv("GITHUB_PATH", "dados.json"))
     return ArquivoLocal(os.getenv("DADOS_PATH", "dados.json"))

@@ -74,3 +74,12 @@ def test_senha_obrigatoria_no_render(monkeypatch):
     monkeypatch.delenv("APP_PASSWORD", raising=False)
     at = AppTest.from_file("../app.py").run()
     assert at.error and not at.metric
+
+
+@pytest.mark.parametrize("valor", [
+    "dono/dados", "dono/dados.git", "https://github.com/dono/dados.git",
+    "git@github.com:dono/dados.git", " https://github.com/dono/dados/ ",
+])
+def test_nome_repo(valor):
+    from storage import nome_repo
+    assert nome_repo(valor) == "dono/dados"
