@@ -1,0 +1,5 @@
+dados.json
+dados.tmp
+*.json
+__pycache__/
+.streamlit/secrets.toml

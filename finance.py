@@ -1,0 +1,190 @@
+"""Regras de cálculo (iguais à planilha) e datas de vencimento. Sem dependência de Streamlit."""
+from __future__ import annotations
+
+import re
+import uuid
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
+
+FUSO = ZoneInfo("America/Sao_Paulo")
+
+
+def hoje() -> date:
+    return datetime.now(FUSO).date()
+
+
+# ---------------------------------------------------------------- dinheiro
+def centavos(v) -> int:
+    return int(round(float(v) * 100))
+
+
+def brl(v: float) -> str:
+    c = centavos(v)
+    s = f"{abs(c) // 100:,}".replace(",", ".") + f",{abs(c) % 100:02d}"
+    return ("-" if c < 0 else "") + "R$ " + s
+
+
+def ler_valor(texto: str) -> float:
+    """Aceita 1.234,56 | 1234,56 | 1234.56 | R$ 1.234 | -50. Vazio = 0."""
+    t = re.sub(r"[R$\s\u00a0]", "", str(texto or ""))
+    if not t:
+        return 0.0
+    if "," in t:
+        t = t.replace(".", "").replace(",", ".")
+    elif re.fullmatch(r"-?\d{1,3}(\.\d{3})+", t):
+        t = t.replace(".", "")
+    if not re.fullmatch(r"-?(\d+(\.\d*)?|\.\d+)", t):
+        raise ValueError(f"valor inválido: {texto!r}")
+    return round(float(t), 2)
+
+
+# ---------------------------------------------------------------- calendário
+def pascoa(ano: int) -> date:
+    a, b, c = ano % 19, ano // 100, ano % 100
+    d, e = b // 4, b % 4
+    g = (8 * b + 13) // 25
+    h = (19 * a + b - d - g + 15) % 30
+    i, k = c // 4, c % 4
+    l = (32 + 2 * e + 2 * i - h - k) % 7
+    m = (a + 11 * h + 19 * l) // 433
+    mes = (h + l - 7 * m + 90) // 25
+    return date(ano, mes, (h + l - 7 * m + 33 * mes + 19) % 32)
+
+
+def feriados_bancarios(ano: int) -> set[date]:
+    fixos = [(1, 1), (4, 21), (5, 1), (9, 7), (10, 12), (11, 2), (11, 15), (11, 20), (12, 25)]
+    p = pascoa(ano)
+    # Carnaval (seg e ter), Sexta-feira Santa e Corpus Christi: não há compensação bancária.
+    moveis = [p + timedelta(days=n) for n in (-48, -47, -2, 60)]
+    return {date(ano, m, d) for m, d in fixos} | set(moveis)
+
+
+def dia_util(d: date) -> date:
+    while d.weekday() >= 5 or d in feriados_bancarios(d.year):
+        d += timedelta(days=1)
+    return d
+
+
+def _mes_seguinte(ano: int, mes: int) -> tuple[int, int]:
+    return (ano + 1, 1) if mes == 12 else (ano, mes + 1)
+
+
+def vencimentos(ref: date) -> tuple[date, date]:
+    """(vencimento da fatura atual, vencimento da próxima fatura)."""
+    ano, mes = ref.year, ref.month
+    if dia_util(date(ano, mes, 1)) < ref:
+        ano, mes = _mes_seguinte(ano, mes)
+    atual = dia_util(date(ano, mes, 1))
+    ano, mes = _mes_seguinte(ano, mes)
+    return atual, dia_util(date(ano, mes, 1))
+
+
+def data_br(d: date) -> str:
+    return f"{['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'][d.weekday()]} {d:%d/%m/%Y}"
+
+
+# ---------------------------------------------------------------- dados
+def item(nome: str, valor: float = 0.0, **extra) -> dict:
+    return {"id": uuid.uuid4().hex[:8], "nome": nome, "valor": valor, **extra}
+
+
+def dados_iniciais() -> dict:
+    """Estrutura da planilha com valores zerados (os reais entram pela importação do JSON)."""
+    return {
+        "versao": 1,
+        "atualizado_em": None,
+        "cartao": {"total_pendente": 0.0, "fatura_atual": 0.0, "proxima_fatura": 0.0},
+        "ajustes": [item("Condomínio CSB"), item("Prestação Connect Square")],
+        "disponibilidades": [
+            item("Próximo Salário", a_receber=True),
+            item("Caixinha Fatura do Cartão", a_receber=False),
+            item("Caixinha Lavanderia", a_receber=False),
+            item("Caixinha Turbo NuCel", a_receber=False),
+        ],
+        "contas": [
+            item("Outras despesas a pagar", tipo="conta"),
+            item("Caixinha Connect Square", tipo="reserva"),
+            item("Caixinha Lavanderia", tipo="reserva"),
+            item("Caixinha NTN-B 2032", tipo="reserva"),
+            item("Caixinha Fatura do Cartão", tipo="reserva"),
+            item("Conta de Luz Light", tipo="conta"),
+            item("Telefone Fixo", tipo="conta"),
+            item("Internet", tipo="conta"),
+        ],
+        "historico": [],
+    }
+
+
+def validar(d) -> dict:
+    """Confere um JSON importado; devolve cópia normalizada ou levanta ValueError."""
+    try:
+        def lista(nome):
+            saida = []
+            for x in d[nome]:
+                y = {"id": str(x.get("id") or uuid.uuid4().hex[:8]),
+                     "nome": str(x["nome"]), "valor": round(float(x["valor"]), 2)}
+                if nome == "disponibilidades":
+                    y["a_receber"] = bool(x.get("a_receber", False))
+                if nome == "contas":
+                    y["tipo"] = "reserva" if x.get("tipo") == "reserva" else "conta"
+                saida.append(y)
+            if len({y["id"] for y in saida}) != len(saida):
+                raise ValueError(f"ids repetidos em {nome}")
+            return saida
+
+        return {
+            "versao": 1,
+            "atualizado_em": d.get("atualizado_em"),
+            "cartao": {k: round(float(d["cartao"][k]), 2)
+                       for k in ("total_pendente", "fatura_atual", "proxima_fatura")},
+            "ajustes": lista("ajustes"),
+            "disponibilidades": lista("disponibilidades"),
+            "contas": lista("contas"),
+            "historico": [
+                {"data": str(h["data"]), **{k: float(h[k]) for k in ("ativos", "passivos", "saldo")}}
+                for h in d.get("historico", [])
+            ],
+        }
+    except (KeyError, TypeError, AttributeError) as e:
+        raise ValueError(f"JSON fora do formato esperado ({e})") from e
+
+
+# ---------------------------------------------------------------- cálculo
+def calcular(d: dict) -> dict:
+    """Mesmas fórmulas da planilha, em centavos para não haver erro de arredondamento.
+
+    No JSON os valores do cartão e das contas são positivos quando há algo a pagar;
+    na planilha aparecem com sinal negativo.
+    """
+    c = d["cartao"]
+    pendente = centavos(c["total_pendente"])
+    fatura = centavos(c["fatura_atual"])
+    proxima = centavos(c["proxima_fatura"])
+    ajustes = sum(centavos(x["valor"]) for x in d["ajustes"])
+
+    total_b5 = (-pendente + ajustes) - (-fatura)          # B5 = (B1+B2+B3)-B4
+    fixas = -total_b5                                     # B16 = B5 (aqui como valor a pagar)
+
+    disp = d["disponibilidades"]
+    a_receber = sum(centavos(x["valor"]) for x in disp if x["a_receber"])
+    em_caixa = sum(centavos(x["valor"]) for x in disp if not x["a_receber"])
+    contas = sum(centavos(x["valor"]) for x in d["contas"] if x["tipo"] == "conta")
+    reservas = sum(centavos(x["valor"]) for x in d["contas"] if x["tipo"] == "reserva")
+
+    ativos = a_receber + em_caixa
+    cartao = fatura + proxima + fixas
+    passivos = cartao + contas + reservas
+    saldo = ativos - passivos                             # B25 = SOMA(B8:B24)
+
+    r = dict(total_b5=total_b5, despesas_fixas=fixas, ajustes=ajustes, a_receber=a_receber,
+             em_caixa=em_caixa, ativos=ativos, cartao=cartao, contas=contas,
+             reservas=reservas, passivos=passivos, saldo=saldo)
+    return {k: v / 100 for k, v in r.items()}
+
+
+def registrar_historico(d: dict, ref: date) -> None:
+    """Um retrato por dia (o último salvamento do dia prevalece)."""
+    r = calcular(d)
+    h = [x for x in d["historico"] if x["data"] != ref.isoformat()]
+    h.append({"data": ref.isoformat(), **{k: r[k] for k in ("ativos", "passivos", "saldo")}})
+    d["historico"] = sorted(h, key=lambda x: x["data"])[-730:]
