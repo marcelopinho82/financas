@@ -4,13 +4,14 @@ from textwrap import wrap
 
 import plotly.graph_objects as go
 
-from finance import brl
+from finance import brl, filtrar_historico
 
 AZUL, LARANJA, VERDE_AGUA = "#2a78d6", "#eb6834", "#1baa7a"
 TINTA, CINZA, GRADE = "#1d1d1b", "#6b6a66", "#e8e7e3"
 
 
 def _layout(fig, altura):
+    """Configuração visual comum: padrão numérico BR e zoom/arraste desativados (melhor no celular)."""
     fig.update_layout(
         height=altura, margin=dict(l=4, r=4, t=24, b=4), showlegend=False,
         paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
@@ -25,6 +26,7 @@ def cascata(r):
     """Do que você tem até o que sobra."""
     nomes = ["Ativos", "Cartão", "Contas", "Reservas", "Saldo"]
     valores = [r["ativos"], -r["cartao"], -r["contas"], -r["reservas"], r["saldo"]]
+    # Cada barra intermediária parte do saldo acumulado (base) com altura absoluta.
     bases, alturas, corrente = [], [], 0.0
     for i, v in enumerate(valores):
         if i in (0, len(valores) - 1):
@@ -57,11 +59,15 @@ def compromissos(linhas):
         cliponaxis=False, customdata=[brl(v) for _, v, _ in linhas],
         hovertemplate="%{y}: %{customdata}<extra></extra>",
     ))
+    # Folga à direita para que os rótulos externos não fiquem cortados.
     fig.update_xaxes(range=[0, maior * 1.55], showticklabels=False, showgrid=False)
     return _layout(fig, 60 + 44 * len(linhas))
 
 
-def evolucao(historico):
+def evolucao(historico, dias=30, ref=None):
+    """Linha do saldo diário limitada aos últimos ``dias`` dias (``None`` desativa o corte)."""
+    if dias is not None:
+        historico = filtrar_historico(historico, dias=dias, ref=ref)
     fig = go.Figure(go.Scatter(
         x=[h["data"] for h in historico], y=[h["saldo"] for h in historico],
         mode="lines+markers", line=dict(color=AZUL, width=2), marker=dict(size=8),

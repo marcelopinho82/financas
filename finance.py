@@ -1,4 +1,4 @@
-"""Regras de cálculo (iguais à planilha) e datas de vencimento. Sem dependência de Streamlit."""
+"""Regras de cálculo (iguais à planilha), vencimentos e histórico. Sem dependência de Streamlit."""
 from __future__ import annotations
 
 import re
@@ -32,6 +32,7 @@ def ler_valor(texto: str) -> float:
     if "," in t:
         t = t.replace(".", "").replace(",", ".")
     elif re.fullmatch(r"-?\d{1,3}(\.\d{3})+", t):
+        # Milhar no padrão brasileiro sem centavos (ex.: "1.234").
         t = t.replace(".", "")
     if not re.fullmatch(r"-?(\d+(\.\d*)?|\.\d+)", t):
         raise ValueError(f"valor inválido: {texto!r}")
@@ -40,6 +41,7 @@ def ler_valor(texto: str) -> float:
 
 # ---------------------------------------------------------------- calendário
 def pascoa(ano: int) -> date:
+    """Data da Páscoa pelo algoritmo de Meeus/Jones/Butcher (calendário gregoriano)."""
     a, b, c = ano % 19, ano // 100, ano % 100
     d, e = b // 4, b % 4
     g = (8 * b + 13) // 25
@@ -70,7 +72,10 @@ def _mes_seguinte(ano: int, mes: int) -> tuple[int, int]:
 
 
 def vencimentos(ref: date) -> tuple[date, date]:
-    """(vencimento da fatura atual, vencimento da próxima fatura)."""
+    """(vencimento da fatura atual, vencimento da próxima fatura).
+
+    Vence no dia 01 de cada mês, ou no próximo dia útil bancário.
+    """
     ano, mes = ref.year, ref.month
     if dia_util(date(ano, mes, 1)) < ref:
         ano, mes = _mes_seguinte(ano, mes)
@@ -183,8 +188,19 @@ def calcular(d: dict) -> dict:
 
 
 def registrar_historico(d: dict, ref: date) -> None:
-    """Um retrato por dia (o último salvamento do dia prevalece)."""
+    """Registra um retrato por dia (o último salvamento do dia prevalece, até 730 dias)."""
     r = calcular(d)
     h = [x for x in d["historico"] if x["data"] != ref.isoformat()]
     h.append({"data": ref.isoformat(), **{k: r[k] for k in ("ativos", "passivos", "saldo")}})
     d["historico"] = sorted(h, key=lambda x: x["data"])[-730:]
+
+
+def filtrar_historico(historico: list[dict], dias: int = 30, ref: date | None = None) -> list[dict]:
+    """Filtra o histórico para manter apenas os últimos ``dias`` dias (incluindo ``ref``)."""
+    if dias < 1:
+        return []
+    if ref is None:
+        ref = hoje()
+    # Datas estão em ISO-8601 (YYYY-MM-DD), então a comparação textual preserva a ordem.
+    limite = (ref - timedelta(days=dias - 1)).isoformat()
+    return [h for h in historico if h["data"] >= limite]

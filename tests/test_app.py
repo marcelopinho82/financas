@@ -1,9 +1,11 @@
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from finance import (brl, calcular, dados_iniciais, ler_valor, validar, vencimentos)
+import charts
+from finance import (brl, calcular, dados_iniciais, filtrar_historico, hoje,
+                     ler_valor, validar, vencimentos)
 
 
 def planilha():
@@ -83,3 +85,73 @@ def test_senha_obrigatoria_no_render(monkeypatch):
 def test_nome_repo(valor):
     from storage import nome_repo
     assert nome_repo(valor) == "dono/dados"
+
+
+def test_filtrar_historico_30_dias():
+    ref = date(2026, 12, 24)
+    hist = [
+        {"data": (ref - timedelta(days=30)).isoformat(), "ativos": 100, "passivos": 50, "saldo": 50},
+        {"data": (ref - timedelta(days=29)).isoformat(), "ativos": 110, "passivos": 50, "saldo": 60},
+        {"data": (ref - timedelta(days=5)).isoformat(), "ativos": 120, "passivos": 50, "saldo": 70},
+        {"data": ref.isoformat(), "ativos": 130, "passivos": 50, "saldo": 80},
+    ]
+    filtrado = filtrar_historico(hist, dias=30, ref=ref)
+    assert [h["data"] for h in filtrado] == [
+        (ref - timedelta(days=29)).isoformat(),
+        (ref - timedelta(days=5)).isoformat(),
+        ref.isoformat(),
+    ]
+    fig = charts.evolucao(hist, ref=ref)
+    assert list(fig.data[0].x) == [h["data"] for h in filtrado]
+
+
+def test_apagar_tudo_e_restaurar_campo(tmp_path, monkeypatch):
+    arq = tmp_path / "d.json"
+    monkeypatch.setenv("DADOS_PATH", str(arq))
+    import storage
+    exemplo = planilha()
+    storage.ArquivoLocal(str(arq)).salvar(exemplo, None)
+
+    at = AppTest.from_file("../app.py", default_timeout=30).run()
+    assert not at.exception
+
+    next(b for b in at.button if "Apagar tudo" in b.label).click().run()
+    assert not at.exception
+    fatura_input = next(t for t in at.text_input if t.label.startswith("Fatura atual"))
+    proxima_input = next(t for t in at.text_input if t.label.startswith("Próxima fatura"))
+    assert fatura_input.value == ""
+    assert proxima_input.value == ""
+    # Limpar campos não deve alterar o arquivo salvo.
+    assert storage.ArquivoLocal(str(arq)).carregar()[0]["cartao"]["fatura_atual"] == 5073.66
+
+    # Restaura apenas o campo "Fatura atual".
+    next(b for b in at.button if b.key and b.key.endswith("_fa")).click().run()
+    assert not at.exception
+    fatura_input = next(t for t in at.text_input if t.label.startswith("Fatura atual"))
+    proxima_input = next(t for t in at.text_input if t.label.startswith("Próxima fatura"))
+    assert fatura_input.value == "5.073,66"
+    assert proxima_input.value == ""
+
+    # Salva: campo restaurado mantém valor e campo vazio vira 0.
+    next(b for b in at.button if "Salvar" in b.label and b.proto.is_form_submitter).click().run()
+    assert not at.exception
+    salvo = storage.ArquivoLocal(str(arq)).carregar()[0]
+    assert salvo["cartao"]["fatura_atual"] == 5073.66
+    assert salvo["cartao"]["proxima_fatura"] == 0.0
+
+
+def test_evolucao_sem_dados_recentes(tmp_path, monkeypatch):
+    arq = tmp_path / "d.json"
+    monkeypatch.setenv("DADOS_PATH", str(arq))
+    import storage
+    d = planilha()
+    ref = hoje()
+    d["historico"] = [
+        {"data": (ref - timedelta(days=45)).isoformat(), "ativos": 100, "passivos": 50, "saldo": 50},
+        {"data": (ref - timedelta(days=40)).isoformat(), "ativos": 120, "passivos": 50, "saldo": 70},
+    ]
+    storage.ArquivoLocal(str(arq)).salvar(d, None)
+
+    at = AppTest.from_file("../app.py", default_timeout=30).run()
+    assert not at.exception
+    assert any("últimos 30 dias" in info.value for info in at.info)

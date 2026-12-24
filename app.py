@@ -2,13 +2,16 @@ import copy
 import hmac
 import json
 import os
+from datetime import datetime
 
 import streamlit as st
 
 import charts
 import storage
-from finance import (brl, calcular, dados_iniciais, data_br, hoje, item, ler_valor,
-                     registrar_historico, validar, vencimentos, FUSO)
+from finance import (FUSO, brl, calcular, dados_iniciais, data_br, filtrar_historico,
+                     hoje, item, ler_valor, registrar_historico, validar, vencimentos)
+
+DIAS_EVOLUCAO = 30
 
 st.set_page_config(page_title="Minhas Finanças", page_icon="💰", layout="centered")
 ss = st.session_state
@@ -18,6 +21,7 @@ ss = st.session_state
 def exigir_senha():
     senha = os.getenv("APP_PASSWORD")
     if not senha:
+        # No Render a senha é obrigatória porque o app fica exposto na internet.
         if os.getenv("RENDER"):
             st.error("Defina a variável APP_PASSWORD no Render para liberar o acesso.")
             st.stop()
@@ -27,6 +31,7 @@ def exigir_senha():
     with st.form("login"):
         digitada = st.text_input("Senha", type="password")
         if st.form_submit_button("Entrar", width="stretch"):
+            # compare_digest evita comparação em tempo variável (timing attack).
             if hmac.compare_digest(digitada.encode(), senha.encode()):
                 ss.ok = True
                 st.rerun()
@@ -40,6 +45,7 @@ def carregar():
         dados, versao = armazem.carregar()
         ss.dados = validar(dados) if dados else dados_iniciais()
         ss.versao = versao
+        # Incrementa rev para renovar as chaves dos inputs com os valores recém-carregados.
         ss.rev = ss.get("rev", 0) + 1
     except Exception as e:  # sem carregar não deixamos salvar por cima
         st.error(f"Não foi possível carregar os dados: {e}")
@@ -47,7 +53,7 @@ def carregar():
 
 
 def salvar(novos, aviso="Salvo."):
-    novos["atualizado_em"] = __import__("datetime").datetime.now(FUSO).isoformat(timespec="seconds")
+    novos["atualizado_em"] = datetime.now(FUSO).isoformat(timespec="seconds")
     registrar_historico(novos, hoje())
     try:
         ss.versao = armazem.salvar(novos, ss.versao)
@@ -58,6 +64,7 @@ def salvar(novos, aviso="Salvo."):
         st.error(f"Falha ao salvar: {e}")
         return
     ss.dados = novos
+    # Renova as chaves dos inputs para refletir os novos valores salvos.
     ss.rev += 1
     ss.aviso = aviso
     st.rerun()
@@ -69,8 +76,9 @@ if "dados" not in ss:
     carregar()
 dados = ss.dados
 r = calcular(dados)
-venc_atual, venc_prox = vencimentos(hoje())
-dias = (venc_atual - hoje()).days
+data_hoje = hoje()
+venc_atual, venc_prox = vencimentos(data_hoje)
+dias = (venc_atual - data_hoje).days
 quando = "hoje" if dias == 0 else "amanhã" if dias == 1 else f"em {dias} dias"
 
 st.title("💰 Minhas Finanças")
@@ -99,6 +107,7 @@ with aba_geral:
               f"{obrig / r['ativos']:.0%}" if r["ativos"] > 0 else "—", border=True,
               help="(Cartão + contas, sem reservas) ÷ total de ativos.")
 
+    # Escapa "$" para que o Markdown do Streamlit não interprete valores como LaTeX.
     if r["saldo"] < 0:
         st.error(f"Faltam {brl(-r['saldo'])} para cobrir tudo.".replace("$", r"\$"))
     elif sem_receber < 0:
@@ -135,23 +144,72 @@ with aba_geral:
         config=sem_zoom, theme=None)
 
     st.subheader("Evolução do saldo")
-    if len(dados["historico"]) >= 2:
-        st.plotly_chart(charts.evolucao(dados["historico"]), config=sem_zoom, theme=None)
+    st.caption(f"Últimos {DIAS_EVOLUCAO} dias.")
+    hist_recente = filtrar_historico(dados["historico"], dias=DIAS_EVOLUCAO, ref=data_hoje)
+    if len(hist_recente) >= 2:
+        # O filtro já foi aplicado acima para alinhar a validação com o gráfico exibido.
+        st.plotly_chart(charts.evolucao(hist_recente, dias=None), config=sem_zoom, theme=None)
+    elif len(dados["historico"]) >= 2:
+        st.info(f"Não há salvamentos em dois dias diferentes nos últimos {DIAS_EVOLUCAO} dias.")
     else:
         st.info("O gráfico aparece depois de salvamentos em dois dias diferentes.")
 
 # ---------------------------------------------------------------- atualizar valores
 with aba_editar:
-    st.caption("Digite valores sem sinal, como aparecem no app do banco (ex.: 1.234,56). Depois toque em Salvar.")
+    st.caption(
+        "Digite valores sem sinal, como aparecem no app do banco (ex.: 1.234,56). "
+        "Use ↩ para restaurar o último valor salvo de um campo e toque em Salvar ao terminar."
+    )
     rev = ss.rev
     campos = []  # (dicionário, chave, texto digitado, rótulo)
+    chaves_edicao = [
+        f"e{rev}_{ident}"
+        for ident in (
+            "tp", "fa", "pf",
+            *(x["id"] for x in dados["ajustes"]),
+            *(x["id"] for x in dados["disponibilidades"]),
+            *(x["id"] for x in dados["contas"]),
+        )
+    ]
+
+    def _apagar_tudo(chaves):
+        for chave_widget in chaves:
+            ss[chave_widget] = ""
+        st.toast("Campos limpos. Toque em ↩ para restaurar um valor.", icon="🧹")
+
+    def _restaurar(chave_widget, valor_salvo):
+        ss[chave_widget] = valor_salvo
 
     def campo(alvo, chave, rotulo, ident, ajuda=None):
         atual = brl(alvo[chave]).replace("R$ ", "")
-        campos.append((alvo, chave, st.text_input(rotulo, atual, key=f"e{rev}_{ident}", help=ajuda), rotulo))
+        chave_widget = f"e{rev}_{ident}"
+        # Inicializa pelo session_state para que os callbacks limpem/restaurem sem conflito.
+        if chave_widget not in ss:
+            ss[chave_widget] = atual
+        # wrap=False mantém o botão ↩ ao lado do campo mesmo em telas estreitas (celular).
+        c_inp, c_btn = st.columns([5, 1], gap="small", vertical_alignment="bottom", wrap=False)
+        texto = c_inp.text_input(rotulo, key=chave_widget, help=ajuda, placeholder="0,00")
+        c_btn.form_submit_button(
+            "↩",
+            key=f"rst{rev}_{ident}",
+            help=f"Preencher com o último valor salvo ({atual})",
+            on_click=_restaurar,
+            args=(chave_widget, atual),
+            width="stretch",
+        )
+        campos.append((alvo, chave, texto, rotulo))
 
-    with st.form("valores"):
+    # enter_to_submit=False evita que Enter acione acidentalmente "Apagar tudo" ou "↩".
+    with st.form("valores", enter_to_submit=False):
         novo = copy.deepcopy(dados)
+        st.form_submit_button(
+            "🧹 Apagar tudo",
+            key=f"clr{rev}",
+            help="Limpa o texto de todos os campos (nada é salvo até você tocar em Salvar).",
+            on_click=_apagar_tudo,
+            args=(chaves_edicao,),
+            width="stretch",
+        )
         st.markdown("**Cartão (Nubank)**")
         campo(novo["cartao"], "total_pendente", "Total pendente", "tp")
         campo(novo["cartao"], "fatura_atual", f"Fatura atual · vence {data_br(venc_atual)}", "fa")
@@ -230,7 +288,7 @@ with aba_contas:
 # ---------------------------------------------------------------- dados
 with aba_dados:
     st.caption(f"Armazenamento: {armazem.nome}. Última atualização: {dados['atualizado_em'] or 'nunca'}.")
-    st.download_button("⬇️ Baixar JSON", storage.para_json(dados), f"financas_{hoje():%Y-%m-%d}.json",
+    st.download_button("⬇️ Baixar JSON", storage.para_json(dados), f"financas_{data_hoje:%Y-%m-%d}.json",
                        "application/json", width="stretch")
     if st.button("🔄 Recarregar", width="stretch"):
         carregar()

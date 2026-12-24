@@ -29,12 +29,14 @@ class ArquivoLocal:
         if not self.caminho.exists():
             return None, None
         texto = self.caminho.read_text(encoding="utf-8")
+        # Versão baseada no conteúdo no processo atual para detectar edição externa.
         return json.loads(texto), str(hash(texto))
 
     def salvar(self, dados: dict, versao):
         _, atual = self.carregar()
         if atual != versao:
             raise Conflito
+        # Escrita atômica: grava em arquivo temporário e substitui de uma vez.
         tmp = self.caminho.with_suffix(".tmp")
         tmp.write_text(para_json(dados), encoding="utf-8")
         tmp.replace(self.caminho)
@@ -51,6 +53,7 @@ class GitHub:
         self.h = {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"}
 
     def _exigir_privado(self):
+        # Evita gravar dados financeiros pessoais em um repositório público por engano.
         r = requests.get(self.repo_url, headers=self.h, timeout=20)
         r.raise_for_status()
         if not r.json().get("private"):
@@ -72,6 +75,7 @@ class GitHub:
         if versao:
             corpo["sha"] = versao
         r = requests.put(self.url, headers=self.h, json=corpo, timeout=20)
+        # 409/422 indicam SHA desatualizado (outro aparelho salvou antes).
         if r.status_code in (409, 422):
             raise Conflito
         r.raise_for_status()
@@ -85,6 +89,7 @@ def nome_repo(valor: str) -> str:
 
 
 def criar():
+    """Usa GitHub se GITHUB_TOKEN e GITHUB_REPO estiverem definidos; caso contrário, arquivo local."""
     token, repo = os.getenv("GITHUB_TOKEN"), os.getenv("GITHUB_REPO")
     if token and repo:
         return GitHub(token.strip(), nome_repo(repo), os.getenv("GITHUB_PATH", "dados.json"))

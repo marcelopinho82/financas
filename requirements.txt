@@ -1,4 +1,4 @@
-streamlit==1.69.0
-plotly==7.2.0
-requests>=2.32
-tzdata
+streamlit==1.69.0  # interface web (requer Python >= 3.11)
+plotly==7.2.0      # gráficos interativos
+requests>=2.32,<3  # cliente HTTP para a API do GitHub
+tzdata>=2025.2     # base de fusos horários IANA (Windows/containers mínimos)
