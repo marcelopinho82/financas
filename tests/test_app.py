@@ -106,6 +106,11 @@ def test_fechar_fatura_apos_dia_25():
     assert fechar_fatura_mensal(d, date(2026, 12, 27)) is False
 
 
+def test_compromissos_percentual():
+    fig = charts.compromissos([("Luz", 250.0, False), ("Cartão", 750.0, False)])
+    assert list(fig.data[0].text) == ["250,00 (25%)", "750,00 (75%)"]
+
+
 @pytest.mark.parametrize("ref,atual,prox", [
     (date(2026, 12, 22), date(2027, 1, 4), date(2027, 2, 1)),
     (date(2027, 1, 4), date(2027, 1, 4), date(2027, 2, 1)),

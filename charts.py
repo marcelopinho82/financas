@@ -91,17 +91,23 @@ def limite_cartao(fatura_atual: float, provisionado: float):
 def compromissos(linhas):
     """linhas = [(nome, valor, é_reserva)] — barras ordenadas."""
     linhas = sorted([x for x in linhas if x[1] > 0], key=lambda x: x[1])
+    total = sum(v for _, v, _ in linhas)
     nomes = ["<br>".join(wrap(n + (" (reserva)" if res else ""), 22)) for n, _, res in linhas]
     maior = max((v for _, v, _ in linhas), default=1)
+    textos = [
+        f"{brl(v).replace('R$ ', '')} ({v / total:.0%})" if total > 0 else brl(v).replace("R$ ", "")
+        for _, v, _ in linhas
+    ]
     fig = go.Figure(go.Bar(
         orientation="h", y=nomes, x=[v for _, v, _ in linhas],
         marker=dict(color=[VERDE_AGUA if res else LARANJA for *_, res in linhas], cornerradius=4),
-        text=[brl(v).replace("R$ ", "") for _, v, _ in linhas], textposition="outside",
-        cliponaxis=False, customdata=[brl(v) for _, v, _ in linhas],
+        text=textos, textposition="outside",
+        cliponaxis=False,
+        customdata=[f"{brl(v)} ({v / total:.1%})" if total > 0 else brl(v) for _, v, _ in linhas],
         hovertemplate="%{y}: %{customdata}<extra></extra>",
     ))
     # Folga à direita para que os rótulos externos não fiquem cortados.
-    fig.update_xaxes(range=[0, maior * 1.55], showticklabels=False, showgrid=False)
+    fig.update_xaxes(range=[0, maior * 1.7], showticklabels=False, showgrid=False)
     return _layout(fig, 60 + 44 * len(linhas))
 
 
