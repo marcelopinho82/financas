@@ -142,6 +142,8 @@ def validar(d) -> dict:
                      "nome": str(x["nome"]), "valor": round(float(x["valor"]), 2)}
                 if nome == "disponibilidades":
                     y["a_receber"] = bool(x.get("a_receber", False))
+                    if y["a_receber"]:
+                        y["recebido"] = bool(x.get("recebido", False))
                 if nome == "contas":
                     t = x.get("tipo")
                     y["tipo"] = t if t in ("reserva", "investimento") else "conta"
@@ -192,7 +194,8 @@ def calcular(d: dict) -> dict:
     total_b5 = -fixas                                     # B5 = -B16
 
     disp = d["disponibilidades"]
-    a_receber = sum(centavos(x["valor"]) for x in disp if x["a_receber"])
+    a_receber = sum(centavos(x["valor"]) for x in disp
+                    if x["a_receber"] and not x.get("recebido"))
     em_caixa = sum(centavos(x["valor"]) for x in disp if not x["a_receber"])
     contas = sum(centavos(x["valor"]) for x in d["contas"]
                  if x["tipo"] == "conta" and not x.get("pago"))
@@ -260,6 +263,9 @@ def aplicar_provisionamento_mensal(d: dict, ref: date | None = None) -> bool:
         if x["tipo"] in ("reserva", "investimento"):
             x["pago"] = True
 
+    for x in d["disponibilidades"]:
+        if x.get("a_receber"):
+            x["recebido"] = True
     d["cartao"]["total_pendente"] = 0.0
     d["provisionado_mes"] = mes_atual
     return True
@@ -287,6 +293,9 @@ def reiniciar_pagamentos_mensal(d: dict, ref: date | None = None) -> bool:
 
     for x in d["contas"]:
         x["pago"] = False
+    for x in d["disponibilidades"]:
+        if x.get("a_receber"):
+            x["recebido"] = False
     d["reiniciado_mes"] = mes_atual
     return True
 

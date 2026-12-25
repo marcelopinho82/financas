@@ -61,6 +61,7 @@ def test_provisionamento_mensal_dia_01():
     r = calcular(d)
     assert d["cartao"]["total_pendente"] == 0.0
     assert r["despesas_fixas"] == 0.0
+    assert r["a_receber"] == 0.0
     assert r["reservas"] == 0.0
     assert r["investimentos"] == 0.0
     # Não duplica ao rodar novamente no mesmo mês.
@@ -73,10 +74,11 @@ def test_provisionamento_mensal_dia_01():
     assert reiniciar_pagamentos_mensal(d, date(2027, 1, 14)) is False
     assert all(x["pago"] for x in d["contas"] if x["tipo"] in ("reserva", "investimento"))
 
-    # No dia 15, desmarca tudo para o próximo ciclo.
+    # No dia 15, desmarca tudo para o próximo ciclo (inclusive Próximo Salário volta a contar).
     assert reiniciar_pagamentos_mensal(d, date(2027, 1, 15)) is True
     assert d["reiniciado_mes"] == "2027-01"
     assert not any(x.get("pago") for x in d["contas"])
+    assert calcular(d)["a_receber"] == 10246.30
     # Não desmarca de novo no mesmo mês se o usuário marcar algo após o dia 15.
     assert reiniciar_pagamentos_mensal(d, date(2027, 1, 20)) is False
 

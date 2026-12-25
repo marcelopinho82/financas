@@ -151,7 +151,7 @@ with aba_geral:
     st.subheader("Balanço")
     st.html(charts.balanco(
         [("Em caixa", [(x["nome"], x["valor"], "") for x in disp if not x["a_receber"]]),
-         ("A receber", [(x["nome"], x["valor"], "") for x in disp if x["a_receber"]])],
+         ("A receber", [(x["nome"], x["valor"], "") for x in disp if x["a_receber"] and not x.get("recebido")])],
         [("Cartão", linhas_cartao)] +
         [(g, [(x["nome"], x["valor"], "") for x in dados["contas"]
               if x["tipo"] == t and not x.get("pago")])
@@ -273,6 +273,12 @@ with aba_editar:
         st.markdown("**Disponibilidades**")
         for x in novo["disponibilidades"]:
             campo(x, "valor", x["nome"], x["id"])
+            if x.get("a_receber"):
+                x["recebido"] = st.checkbox(
+                    "Já recebido / zerado neste mês (volta a contar no dia 15)",
+                    value=bool(x.get("recebido", False)),
+                    key=f"rec{rev}_{x['id']}",
+                )
         with st.expander("Contas a pagar e reservas"):
             for x in novo["contas"]:
                 campo(x, "valor", x["nome"], x["id"])
@@ -320,8 +326,12 @@ with aba_contas:
 
     for x in dados[grupo]:
         k = f"{ss.rev}_{x['id']}"
-        status_pago = (" · paga" if x.get("tipo") == "conta"
-                       else " · provisionada") if x.get("pago") else ""
+        if x.get("a_receber") and x.get("recebido"):
+            status_pago = " · recebido"
+        elif x.get("pago"):
+            status_pago = " · paga" if x.get("tipo") == "conta" else " · provisionada"
+        else:
+            status_pago = ""
         with st.expander(f"{x['nome']} — {brl(x['valor'])}{status_pago}".replace("$", r"\$")):
             nome = st.text_input("Nome", x["nome"], key=f"n{k}")
             extra = extras(x, k)
