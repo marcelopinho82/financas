@@ -6,7 +6,8 @@ from streamlit.testing.v1 import AppTest
 import charts
 from finance import (aplicar_provisionamento_mensal, brl, calcular,
                      dados_iniciais, filtrar_historico, hoje, ler_valor,
-                     reiniciar_pagamentos_mensal, validar, vencimentos)
+                     provisionado_cartao, reiniciar_pagamentos_mensal,
+                     validar, vencimentos)
 
 
 def planilha():
@@ -78,6 +79,17 @@ def test_provisionamento_mensal_dia_01():
     assert not any(x.get("pago") for x in d["contas"])
     # Não desmarca de novo no mesmo mês se o usuário marcar algo após o dia 15.
     assert reiniciar_pagamentos_mensal(d, date(2027, 1, 20)) is False
+
+
+def test_limite_cartao_e_provisionado():
+    d = planilha()
+    assert provisionado_cartao(d) == 3000.0
+    # Após virada do dia 01, o valor vai para o ativo (em caixa) e continua sendo 3000.0.
+    aplicar_provisionamento_mensal(d, date(2026, 12, 25))
+    aplicar_provisionamento_mensal(d, date(2027, 1, 1))
+    assert provisionado_cartao(d) == 3000.0
+    fig = charts.limite_cartao(2100.0, 3000.0)
+    assert list(fig.data[0].x) == [3000.0, 2100.0]
 
 
 @pytest.mark.parametrize("ref,atual,prox", [

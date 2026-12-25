@@ -207,6 +207,20 @@ def calcular(d: dict) -> dict:
     return {k: v / 100 for k, v in r.items()}
 
 
+def provisionado_cartao(d: dict) -> float:
+    """Valor total provisionado para a Caixinha Fatura do Cartão (em caixa + a provisionar)."""
+    chave = "fatura do cartão"
+    em_caixa = sum(
+        centavos(x["valor"]) for x in d["disponibilidades"]
+        if chave in x["nome"].strip().lower()
+    )
+    a_provisionar = sum(
+        centavos(x["valor"]) for x in d["contas"]
+        if chave in x["nome"].strip().lower() and not x.get("pago")
+    )
+    return (em_caixa + a_provisionar) / 100
+
+
 def aplicar_provisionamento_mensal(d: dict, ref: date | None = None) -> bool:
     """A partir do dia 01 de cada mês, move reservas líquidas para o ativo (em caixa)
     e marca as caixinhas como provisionadas para não descontarem mais do saldo.

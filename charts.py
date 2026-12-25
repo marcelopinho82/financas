@@ -6,7 +6,7 @@ import plotly.graph_objects as go
 
 from finance import brl, filtrar_historico
 
-AZUL, LARANJA, VERDE_AGUA = "#2a78d6", "#eb6834", "#1baa7a"
+AZUL, LARANJA, VERDE_AGUA, AMBAR = "#2a78d6", "#eb6834", "#1baa7a", "#e5a000"
 TINTA, CINZA, GRADE = "#1d1d1b", "#6b6a66", "#e8e7e3"
 
 
@@ -56,6 +56,36 @@ def cascata(r):
     fig.update_xaxes(showgrid=False)
     fig.add_hline(y=0, line_color=CINZA, line_width=1)
     return _layout(fig, 340)
+
+
+def limite_cartao(fatura_atual: float, provisionado: float):
+    """Compara a fatura atual com o valor provisionado na Caixinha Fatura do Cartão."""
+    if provisionado <= 0:
+        cor = LARANJA if fatura_atual > 0 else VERDE_AGUA
+    elif fatura_atual > provisionado:
+        cor = LARANJA
+    elif fatura_atual >= 0.8 * provisionado:
+        cor = AMBAR
+    else:
+        cor = VERDE_AGUA
+
+    fig = go.Figure()
+    fig.add_trace(go.Bar(
+        orientation="h",
+        y=["Caixinha", "Fatura atual"],
+        x=[provisionado, fatura_atual],
+        marker=dict(color=[AZUL, cor], cornerradius=4),
+        text=[brl(provisionado), brl(fatura_atual)],
+        textposition="outside",
+        cliponaxis=False,
+        hovertemplate="%{y}: %{text}<extra></extra>",
+    ))
+    if provisionado > 0:
+        fig.add_vline(x=provisionado, line_dash="dash", line_color=CINZA, line_width=1.5)
+    maior = max(provisionado, fatura_atual, 1)
+    fig.update_xaxes(range=[0, maior * 1.45], showticklabels=False, showgrid=False)
+    fig.update_yaxes(showgrid=False)
+    return _layout(fig, 130)
 
 
 def compromissos(linhas):

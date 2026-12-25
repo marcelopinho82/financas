@@ -10,7 +10,7 @@ import charts
 import storage
 from finance import (FUSO, aplicar_provisionamento_mensal, brl, calcular,
                      dados_iniciais, data_br, filtrar_historico, hoje, item,
-                     ler_valor, registrar_historico,
+                     ler_valor, provisionado_cartao, registrar_historico,
                      reiniciar_pagamentos_mensal, validar, vencimentos)
 
 DIAS_EVOLUCAO = 30
@@ -153,6 +153,26 @@ with aba_geral:
         r))
 
     sem_zoom = {"displayModeBar": False}
+    st.subheader("Controle da fatura do cartão")
+    prov_cartao = provisionado_cartao(dados)
+    fatura_atual = cartao["fatura_atual"]
+    folga_cartao = prov_cartao - fatura_atual
+    if prov_cartao > 0:
+        pct_cartao = fatura_atual / prov_cartao
+        if folga_cartao >= 0:
+            st.caption(
+                f"Você ainda pode gastar **{brl(folga_cartao)}** na fatura atual "
+                f"({pct_cartao:.0%} da caixinha utilizado).".replace("$", r"\$")
+            )
+        else:
+            st.error(
+                f"A fatura atual ultrapassou a Caixinha Fatura do Cartão em **{brl(-folga_cartao)}** "
+                f"({pct_cartao:.0%}).".replace("$", r"\$")
+            )
+    else:
+        st.caption("Nenhum valor provisionado em Caixinha Fatura do Cartão.")
+    st.plotly_chart(charts.limite_cartao(fatura_atual, prov_cartao), config=sem_zoom, theme=None)
+
     st.subheader("Para onde vai o dinheiro")
     st.plotly_chart(charts.cascata(r), config=sem_zoom, theme=None)
 
