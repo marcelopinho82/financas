@@ -218,8 +218,7 @@ def aplicar_provisionamento_mensal(d: dict, ref: date | None = None) -> bool:
     mes_atual = f"{ref.year:04d}-{ref.month:02d}"
     anterior = d.get("provisionado_mes")
     if not anterior:
-        d["cartao"]["total_pendente"] = 0.0
-    d["provisionado_mes"] = mes_atual
+        d["provisionado_mes"] = mes_atual
         return True
     if mes_atual <= str(anterior):
         return False
