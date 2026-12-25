@@ -10,7 +10,7 @@ import charts
 import storage
 from finance import (FUSO, aplicar_provisionamento_mensal, brl, calcular,
                      dados_iniciais, data_br, fechar_fatura_mensal,
-                     filtrar_historico, hoje, item, ler_valor,
+                     filtrar_historico, hoje, item, ler_valor, orcamento_fds,
                      provisionado_cartao, registrar_historico,
                      reiniciar_pagamentos_mensal, validar, vencimentos)
 
@@ -178,6 +178,22 @@ with aba_geral:
     else:
         st.caption("Nenhum valor provisionado em Caixinha Fatura do Cartão.")
     st.plotly_chart(charts.limite_cartao(fatura_atual, prov_cartao), config=sem_zoom, theme=None)
+
+    orc = orcamento_fds(folga_cartao, data_hoje)
+    if orc["qtd_dias"] > 0:
+        if folga_cartao > 0:
+            st.caption(
+                f"Até **{data_br(orc['fechamento'])}** ({orc['qtd_dias']} dias de sáb/dom): "
+                f"**{brl(orc['por_dia'])}/dia** (**{brl(orc['por_fds'])}/fds**).".replace("$", r"\$")
+            )
+        else:
+            st.caption(
+                f"Sem saldo disponível na caixinha para os {orc['qtd_dias']} dias de fim de semana "
+                f"até **{data_br(orc['fechamento'])}**."
+            )
+        st.html(charts.calendario_fds(
+            folga_cartao, data_hoje, orc["fechamento"], orc["dias_fds"], orc["por_dia"]
+        ))
 
     st.subheader("Para onde vai o dinheiro")
     st.plotly_chart(charts.cascata(r), config=sem_zoom, theme=None)

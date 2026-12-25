@@ -92,6 +92,34 @@ def data_br(d: date) -> str:
     return f"{['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'][d.weekday()]} {d:%d/%m/%Y}"
 
 
+def fechamento_fatura(ref: date) -> date:
+    """Data do próximo fechamento da fatura (dia 25 de cada mês)."""
+    ano, mes = (ref.year, ref.month) if ref.day < 25 else _mes_seguinte(ref.year, ref.month)
+    return date(ano, mes, 25)
+
+
+def orcamento_fds(folga: float, ref: date | None = None) -> dict:
+    """Distribui a folga da fatura pelos sábados e domingos até o próximo dia 25."""
+    if ref is None:
+        ref = hoje()
+    fechamento = fechamento_fatura(ref)
+    total_dias = (fechamento - ref).days + 1
+    dias_fds = [
+        d for i in range(total_dias)
+        if (d := ref + timedelta(days=i)).weekday() in (5, 6)
+    ]
+    qtd = len(dias_fds)
+    disponivel = max(0.0, folga)
+    por_dia = round(disponivel / qtd, 2) if qtd > 0 else 0.0
+    return {
+        "fechamento": fechamento,
+        "dias_fds": dias_fds,
+        "qtd_dias": qtd,
+        "por_dia": por_dia,
+        "por_fds": round(por_dia * 2, 2),
+    }
+
+
 # ---------------------------------------------------------------- dados
 def item(nome: str, valor: float = 0.0, **extra) -> dict:
     return {"id": uuid.uuid4().hex[:8], "nome": nome, "valor": valor, **extra}

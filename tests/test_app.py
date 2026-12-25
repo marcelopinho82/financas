@@ -5,9 +5,10 @@ from streamlit.testing.v1 import AppTest
 
 import charts
 from finance import (aplicar_provisionamento_mensal, brl, calcular,
-                     dados_iniciais, fechar_fatura_mensal, filtrar_historico,
-                     hoje, ler_valor, provisionado_cartao,
-                     reiniciar_pagamentos_mensal, validar, vencimentos)
+                     dados_iniciais, fechar_fatura_mensal, fechamento_fatura,
+                     filtrar_historico, hoje, ler_valor, orcamento_fds,
+                     provisionado_cartao, reiniciar_pagamentos_mensal,
+                     validar, vencimentos)
 
 
 def planilha():
@@ -118,6 +119,17 @@ def test_cascata_percentual():
     fig = charts.cascata(r)
     assert "(100%)" in fig.data[0].text[0]
     assert all("%)" in t for t in fig.data[0].text)
+
+
+def test_orcamento_fds_ate_dia_25():
+    assert fechamento_fatura(date(2026, 12, 25)) == date(2027, 1, 25)
+    assert fechamento_fatura(date(2027, 1, 10)) == date(2027, 1, 25)
+    orc = orcamento_fds(2816.21, date(2026, 12, 25))
+    assert orc["qtd_dias"] == 10
+    assert orc["por_dia"] == 281.62
+    assert orc["por_fds"] == 563.24
+    html = charts.calendario_fds(2816.21, date(2026, 12, 25), orc["fechamento"], orc["dias_fds"], orc["por_dia"])
+    assert "26/12" in html and "R$ 281,62" in html
 
 
 @pytest.mark.parametrize("ref,atual,prox", [

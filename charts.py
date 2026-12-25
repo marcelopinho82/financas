@@ -1,4 +1,5 @@
 """Gráficos Plotly e o balanço em HTML."""
+from datetime import date, timedelta
 from html import escape
 from textwrap import wrap
 
@@ -98,6 +99,50 @@ def limite_cartao(fatura_atual: float, provisionado: float):
     fig.update_xaxes(range=[0, maior * 1.45], showticklabels=False, showgrid=False)
     fig.update_yaxes(showgrid=False)
     return _layout(fig, 130)
+
+
+CAL_CSS = """<style>
+.cal{border:1px solid #e1e0da;border-radius:12px;background:#fff;padding:10px;color:#1d1d1b;font-variant-numeric:tabular-nums}
+.cal-grid{display:grid;grid-template-columns:repeat(5,minmax(24px,1fr)) repeat(2,minmax(74px,1.9fr));gap:4px}
+.cal-h{font-size:.7rem;text-transform:uppercase;letter-spacing:.05em;color:#6b6a66;text-align:center;padding:2px 0 4px}
+.cal-d{border-radius:8px;padding:5px 3px;text-align:center;font-size:.78rem;background:#f7f6f2;min-height:42px;display:flex;flex-direction:column;justify-content:center;align-items:center}
+.cal-d.off{opacity:.35}
+.cal-d.fds{background:#eaf7f2;border:1px solid #bce4d4}
+.cal-d.fds.zero{background:#fdf0ea;border:1px solid #f4c5b2}
+.cal-d .num{font-weight:600;line-height:1.1}
+.cal-d .val{font-size:.74rem;font-weight:700;color:#127855;margin-top:2px;white-space:nowrap}
+.cal-d.fds.zero .val{color:#c94d1e}
+.cal-d .tag{font-size:.62rem;color:#2a78d6;font-weight:700;margin-top:1px}
+</style>"""
+
+
+def calendario_fds(folga: float, ref: date, fechamento: date,
+                   dias_fds: list[date], por_dia: float) -> str:
+    """Calendário semanal destacando quanto pode ser gasto em cada sábado e domingo até o dia 25."""
+    fds_set = set(dias_fds)
+    inicio = ref - timedelta(days=ref.weekday())
+    fim = fechamento + timedelta(days=6 - fechamento.weekday())
+    cab = "".join(f'<div class="cal-h">{d}</div>' for d in ("Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"))
+    celulas = []
+    cur = inicio
+    zero_cls = " zero" if folga <= 0 else ""
+    while cur <= fim:
+        fora = cur < ref or cur > fechamento
+        if cur in fds_set:
+            cls = f"cal-d fds{zero_cls}"
+            extra = f'<span class="val">{escape(brl(por_dia))}</span>'
+        else:
+            cls = "cal-d off" if fora else "cal-d"
+            if cur == ref:
+                extra = '<span class="tag">Hoje</span>'
+            elif cur == fechamento:
+                extra = '<span class="tag">Fecha</span>'
+            else:
+                extra = ""
+        rotulo = f"{cur:%d/%m}" if cur in fds_set or cur in (ref, fechamento) else f"{cur.day}"
+        celulas.append(f'<div class="{cls}"><span class="num">{rotulo}</span>{extra}</div>')
+        cur += timedelta(days=1)
+    return f'{CAL_CSS}<div class="cal"><div class="cal-grid">{cab}{"".join(celulas)}</div></div>'
 
 
 def compromissos(linhas):
