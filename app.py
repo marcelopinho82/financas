@@ -101,11 +101,11 @@ with aba_geral:
     c2.metric("Saldo sem os valores a receber", brl(sem_receber), border=True,
               help="Como ficaria se o salário ainda não entrasse.")
     c1.metric("Saldo + reservas", brl(r["saldo"] + r["reservas"]), border=True,
-              help="As reservas saem do saldo, mas continuam sendo dinheiro seu.")
-    obrig = r["passivos"] - r["reservas"]
+              help="Saldo somado às reservas que continuam disponíveis (exclui contas e aplicações).")
+    obrig = r["cartao"] + r["contas"]
     c2.metric("Comprometido com dívidas e contas",
               f"{obrig / r['ativos']:.0%}" if r["ativos"] > 0 else "—", border=True,
-              help="(Cartão + contas, sem reservas) ÷ total de ativos.")
+              help="(Cartão + contas, sem reservas nem aplicações) ÷ total de ativos.")
 
     # Escapa "$" para que o Markdown do Streamlit não interprete valores como LaTeX.
     if r["saldo"] < 0:
@@ -129,7 +129,7 @@ with aba_geral:
          ("A receber", [(x["nome"], x["valor"], "") for x in disp if x["a_receber"]])],
         [("Cartão", linhas_cartao)] +
         [(g, [(x["nome"], x["valor"], "") for x in dados["contas"] if x["tipo"] == t])
-         for g, t in (("Contas", "conta"), ("Reservas a guardar", "reserva"))],
+         for g, t in (("Contas", "conta"), ("Aplicações / investimentos", "investimento"), ("Reservas disponíveis", "reserva"))],
         r))
 
     sem_zoom = {"displayModeBar": False}
@@ -238,6 +238,11 @@ with aba_editar:
 # ---------------------------------------------------------------- estrutura das contas
 GRUPOS = {"disponibilidades": "Disponibilidades", "contas": "Contas e reservas",
           "ajustes": "Ajustes do total pendente"}
+TIPOS_CONTA = {
+    "conta": "Conta a pagar",
+    "investimento": "Aplicação / investimento (não disponível)",
+    "reserva": "Reserva disponível (continua com você)",
+}
 
 with aba_contas:
     grupo = st.selectbox("Grupo", list(GRUPOS), format_func=GRUPOS.get)
@@ -247,8 +252,10 @@ with aba_contas:
             return {"a_receber": st.checkbox("Ainda vou receber (ex.: salário)",
                                              x.get("a_receber", False), key=f"r{chave}")}
         if grupo == "contas":
-            res = st.checkbox("É reserva (caixinha/investimento)", x.get("tipo") == "reserva", key=f"t{chave}")
-            return {"tipo": "reserva" if res else "conta"}
+            atual = x.get("tipo") if x.get("tipo") in TIPOS_CONTA else "conta"
+            return {"tipo": st.selectbox("Tipo", list(TIPOS_CONTA),
+                                         index=list(TIPOS_CONTA).index(atual),
+                                         format_func=TIPOS_CONTA.get, key=f"t{chave}")}
         return {}
 
     for x in dados[grupo]:

@@ -108,9 +108,9 @@ def dados_iniciais() -> dict:
         ],
         "contas": [
             item("Outras despesas a pagar", tipo="conta"),
-            item("Caixinha Connect Square", tipo="reserva"),
+            item("Caixinha Connect Square", tipo="investimento"),
             item("Caixinha Lavanderia", tipo="reserva"),
-            item("Caixinha NTN-B 2032", tipo="reserva"),
+            item("Caixinha NTN-B 2032", tipo="investimento"),
             item("Caixinha Fatura do Cartão", tipo="reserva"),
             item("Conta de Luz Light", tipo="conta"),
             item("Telefone Fixo", tipo="conta"),
@@ -131,7 +131,8 @@ def validar(d) -> dict:
                 if nome == "disponibilidades":
                     y["a_receber"] = bool(x.get("a_receber", False))
                 if nome == "contas":
-                    y["tipo"] = "reserva" if x.get("tipo") == "reserva" else "conta"
+                    t = x.get("tipo")
+                    y["tipo"] = t if t in ("reserva", "investimento") else "conta"
                 saida.append(y)
             if len({y["id"] for y in saida}) != len(saida):
                 raise ValueError(f"ids repetidos em {nome}")
@@ -175,15 +176,16 @@ def calcular(d: dict) -> dict:
     em_caixa = sum(centavos(x["valor"]) for x in disp if not x["a_receber"])
     contas = sum(centavos(x["valor"]) for x in d["contas"] if x["tipo"] == "conta")
     reservas = sum(centavos(x["valor"]) for x in d["contas"] if x["tipo"] == "reserva")
+    investimentos = sum(centavos(x["valor"]) for x in d["contas"] if x["tipo"] == "investimento")
 
     ativos = a_receber + em_caixa
     cartao = fatura + proxima + fixas
-    passivos = cartao + contas + reservas
+    passivos = cartao + contas + reservas + investimentos
     saldo = ativos - passivos                             # B25 = SOMA(B8:B24)
 
     r = dict(total_b5=total_b5, despesas_fixas=fixas, ajustes=ajustes, a_receber=a_receber,
              em_caixa=em_caixa, ativos=ativos, cartao=cartao, contas=contas,
-             reservas=reservas, passivos=passivos, saldo=saldo)
+             reservas=reservas, investimentos=investimentos, passivos=passivos, saldo=saldo)
     return {k: v / 100 for k, v in r.items()}
 
 

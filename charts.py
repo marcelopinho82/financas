@@ -24,8 +24,19 @@ def _layout(fig, altura):
 
 def cascata(r):
     """Do que você tem até o que sobra."""
-    nomes = ["Ativos", "Cartão", "Contas", "Reservas", "Saldo"]
-    valores = [r["ativos"], -r["cartao"], -r["contas"], -r["reservas"], r["saldo"]]
+    etapas = [
+        ("Ativos", r["ativos"], AZUL),
+        ("Cartão", -r["cartao"], LARANJA),
+        ("Contas", -r["contas"], LARANJA),
+    ]
+    if r.get("investimentos"):
+        etapas.append(("Aplicações", -r["investimentos"], LARANJA))
+    etapas.extend([
+        ("Reservas", -r["reservas"], VERDE_AGUA),
+        ("Saldo", r["saldo"], AZUL if r["saldo"] >= 0 else LARANJA),
+    ])
+    nomes = [n for n, _, _ in etapas]
+    valores = [v for _, v, _ in etapas]
     # Cada barra intermediária parte do saldo acumulado (base) com altura absoluta.
     bases, alturas, corrente = [], [], 0.0
     for i, v in enumerate(valores):
@@ -34,7 +45,7 @@ def cascata(r):
         else:
             novo = corrente + v
             bases.append(min(corrente, novo)); alturas.append(abs(v)); corrente = novo
-    cores = [AZUL, LARANJA, LARANJA, VERDE_AGUA, AZUL if r["saldo"] >= 0 else LARANJA]
+    cores = [c for _, _, c in etapas]
     fig = go.Figure(go.Bar(
         x=nomes, y=alturas, base=bases, marker=dict(color=cores, cornerradius=4),
         text=[brl(v).replace("R$ ", "") for v in valores], textposition="outside",

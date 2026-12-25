@@ -25,6 +25,8 @@ def test_igual_a_planilha():
     r = calcular(planilha())
     assert r["total_b5"] == -1947.79
     assert r["saldo"] == 333.03
+    assert r["reservas"] == 3216.0
+    assert r["investimentos"] == 2559.5
 
 
 @pytest.mark.parametrize("ref,atual,prox", [
@@ -58,6 +60,7 @@ def test_fluxo_no_app(tmp_path, monkeypatch):
     at = AppTest.from_file("../app.py", default_timeout=30).run()
     assert not at.exception
     assert at.metric[0].value == "R$ 333,03"
+    assert at.metric[1].value == "R$ 3.549,03"
     next(t for t in at.text_input if t.label.startswith("Fatura atual")).set_value("5.000,00")
     next(b for b in at.button if "Salvar" in b.label and b.proto.is_form_submitter).click().run()
     assert not at.exception
