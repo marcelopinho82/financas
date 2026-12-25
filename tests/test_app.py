@@ -52,6 +52,13 @@ def test_vencimentos(ref, atual, prox):
     assert vencimentos(ref) == (atual, prox)
 
 
+def test_vencimentos_fatura_ja_paga():
+    # Em 25/12/2026, o vencimento base é 04/01/2027; se já foi paga, avança para fev e mar.
+    assert vencimentos(date(2026, 12, 25), "2027-01-04") == (date(2027, 2, 1), date(2027, 3, 1))
+    # Após passar 04/01/2027, o registro antigo expira automaticamente.
+    assert vencimentos(date(2027, 1, 5), "2027-01-04") == (date(2027, 2, 1), date(2027, 3, 1))
+
+
 def test_valores():
     assert ler_valor("R$ 8.709,23") == 8709.23
     assert ler_valor("1.234") == 1234

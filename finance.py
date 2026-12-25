@@ -71,15 +71,19 @@ def _mes_seguinte(ano: int, mes: int) -> tuple[int, int]:
     return (ano + 1, 1) if mes == 12 else (ano, mes + 1)
 
 
-def vencimentos(ref: date) -> tuple[date, date]:
+def vencimentos(ref: date, pago_ate: str | None = None) -> tuple[date, date]:
     """(vencimento da fatura atual, vencimento da próxima fatura).
 
     Vence no dia 01 de cada mês, ou no próximo dia útil bancário.
+    Se ``pago_ate`` cobrir o vencimento atual (YYYY-MM-DD), avança um mês.
     """
     ano, mes = ref.year, ref.month
     if dia_util(date(ano, mes, 1)) < ref:
         ano, mes = _mes_seguinte(ano, mes)
     atual = dia_util(date(ano, mes, 1))
+    if pago_ate and atual.isoformat() <= str(pago_ate):
+        ano, mes = _mes_seguinte(ano, mes)
+        atual = dia_util(date(ano, mes, 1))
     ano, mes = _mes_seguinte(ano, mes)
     return atual, dia_util(date(ano, mes, 1))
 
@@ -98,7 +102,7 @@ def dados_iniciais() -> dict:
     return {
         "versao": 1,
         "atualizado_em": None,
-        "cartao": {"total_pendente": 0.0, "fatura_atual": 0.0, "proxima_fatura": 0.0},
+        "cartao": {"total_pendente": 0.0, "fatura_atual": 0.0, "proxima_fatura": 0.0, "fatura_paga_ate": None},
         "ajustes": [item("Condomínio CSB"), item("Prestação Connect Square")],
         "disponibilidades": [
             item("Próximo Salário", a_receber=True),
@@ -140,11 +144,14 @@ def validar(d) -> dict:
                 raise ValueError(f"ids repetidos em {nome}")
             return saida
 
+        cartao = {k: round(float(d["cartao"][k]), 2)
+                  for k in ("total_pendente", "fatura_atual", "proxima_fatura")}
+        if d["cartao"].get("fatura_paga_ate"):
+            cartao["fatura_paga_ate"] = str(d["cartao"]["fatura_paga_ate"])
         return {
             "versao": 1,
             "atualizado_em": d.get("atualizado_em"),
-            "cartao": {k: round(float(d["cartao"][k]), 2)
-                       for k in ("total_pendente", "fatura_atual", "proxima_fatura")},
+            "cartao": cartao,
             "ajustes": lista("ajustes"),
             "disponibilidades": lista("disponibilidades"),
             "contas": lista("contas"),

@@ -77,7 +77,9 @@ if "dados" not in ss:
 dados = ss.dados
 r = calcular(dados)
 data_hoje = hoje()
-venc_atual, venc_prox = vencimentos(data_hoje)
+venc_base, _ = vencimentos(data_hoje)
+pago_ate = dados["cartao"].get("fatura_paga_ate")
+venc_atual, venc_prox = vencimentos(data_hoje, pago_ate)
 dias = (venc_atual - data_hoje).days
 quando = "hoje" if dias == 0 else "amanhã" if dias == 1 else f"em {dias} dias"
 
@@ -221,6 +223,12 @@ with aba_editar:
         campo(novo["cartao"], "total_pendente", "Total pendente", "tp")
         campo(novo["cartao"], "fatura_atual", f"Fatura atual · vence {data_br(venc_atual)}", "fa")
         campo(novo["cartao"], "proxima_fatura", f"Próxima fatura · vence {data_br(venc_prox)}", "pf")
+        fatura_paga = st.checkbox(
+            f"Fatura de {data_br(venc_base)} já foi paga (avançar vencimentos)",
+            value=bool(pago_ate and venc_base.isoformat() <= str(pago_ate)),
+            key=f"fp{rev}",
+        )
+        novo["cartao"]["fatura_paga_ate"] = venc_base.isoformat() if fatura_paga else None
         st.markdown("**Ajustes do total pendente**")
         for x in novo["ajustes"]:
             campo(x, "valor", x["nome"], x["id"], "Abatido do total pendente, como na planilha.")
