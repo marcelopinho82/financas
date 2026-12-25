@@ -29,6 +29,19 @@ def test_igual_a_planilha():
     assert r["investimentos"] == 2559.5
 
 
+def test_conta_paga_nao_desconta_do_saldo():
+    d = planilha()
+    # Marca Telefone Fixo (23,99) e Internet (159,80) como pagos
+    for x in d["contas"]:
+        if x["nome"] in ("Telefone Fixo", "Internet"):
+            x["pago"] = True
+    r = calcular(d)
+    assert r["contas_pagas"] == 183.79
+    assert r["saldo"] == round(333.03 + 183.79, 2)
+    validado = validar(d)
+    assert any(x.get("pago") for x in validado["contas"])
+
+
 @pytest.mark.parametrize("ref,atual,prox", [
     (date(2026, 12, 22), date(2027, 1, 4), date(2027, 2, 1)),
     (date(2027, 1, 4), date(2027, 1, 4), date(2027, 2, 1)),

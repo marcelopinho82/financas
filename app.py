@@ -116,6 +116,11 @@ with aba_geral:
     else:
         st.success("O que já está em caixa cobre todos os compromissos.")
 
+    pagas = [x for x in dados["contas"] if x["tipo"] == "conta" and x.get("pago")]
+    if pagas:
+        lista_pagas = ", ".join(f"{x['nome']} ({brl(x['valor'])})" for x in pagas)
+        st.info(f"✅ Contas marcadas como pagas ({brl(r['contas_pagas'])}): {lista_pagas}".replace("$", r"\$"))
+
     cartao = dados["cartao"]
     linhas_cartao = [
         ("Fatura atual", cartao["fatura_atual"], f"vence {data_br(venc_atual)}"),
@@ -128,7 +133,8 @@ with aba_geral:
         [("Em caixa", [(x["nome"], x["valor"], "") for x in disp if not x["a_receber"]]),
          ("A receber", [(x["nome"], x["valor"], "") for x in disp if x["a_receber"]])],
         [("Cartão", linhas_cartao)] +
-        [(g, [(x["nome"], x["valor"], "") for x in dados["contas"] if x["tipo"] == t])
+        [(g, [(x["nome"], x["valor"], "") for x in dados["contas"]
+              if x["tipo"] == t and not (t == "conta" and x.get("pago"))])
          for g, t in (("Contas", "conta"), ("Aplicações / investimentos", "investimento"), ("Reservas disponíveis", "reserva"))],
         r))
 
@@ -140,7 +146,8 @@ with aba_geral:
     st.caption("Laranja: a pagar. Verde: reserva (dinheiro que continua seu).")
     st.plotly_chart(charts.compromissos(
         [(n, v, False) for n, v, _ in linhas_cartao] +
-        [(x["nome"], x["valor"], x["tipo"] == "reserva") for x in dados["contas"]]),
+        [(x["nome"], x["valor"], x["tipo"] == "reserva") for x in dados["contas"]
+         if not (x["tipo"] == "conta" and x.get("pago"))]),
         config=sem_zoom, theme=None)
 
     st.subheader("Evolução do saldo")
@@ -223,6 +230,12 @@ with aba_editar:
         with st.expander("Contas a pagar e reservas"):
             for x in novo["contas"]:
                 campo(x, "valor", x["nome"], x["id"])
+                if x["tipo"] == "conta":
+                    x["pago"] = st.checkbox(
+                        "Paga neste mês (não desconta do saldo)",
+                        value=bool(x.get("pago", False)),
+                        key=f"p{rev}_{x['id']}",
+                    )
         if st.form_submit_button("💾 Salvar", type="primary", width="stretch"):
             erros = []
             for alvo, chave, texto, rotulo in campos:
@@ -260,7 +273,8 @@ with aba_contas:
 
     for x in dados[grupo]:
         k = f"{ss.rev}_{x['id']}"
-        with st.expander(f"{x['nome']} — {brl(x['valor'])}".replace("$", r"\$")):
+        status_pago = " · paga" if x.get("tipo") == "conta" and x.get("pago") else ""
+        with st.expander(f"{x['nome']} — {brl(x['valor'])}{status_pago}".replace("$", r"\$")):
             nome = st.text_input("Nome", x["nome"], key=f"n{k}")
             extra = extras(x, k)
             a, b = st.columns(2)

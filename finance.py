@@ -133,6 +133,8 @@ def validar(d) -> dict:
                 if nome == "contas":
                     t = x.get("tipo")
                     y["tipo"] = t if t in ("reserva", "investimento") else "conta"
+                    if y["tipo"] == "conta":
+                        y["pago"] = bool(x.get("pago", False))
                 saida.append(y)
             if len({y["id"] for y in saida}) != len(saida):
                 raise ValueError(f"ids repetidos em {nome}")
@@ -174,7 +176,10 @@ def calcular(d: dict) -> dict:
     disp = d["disponibilidades"]
     a_receber = sum(centavos(x["valor"]) for x in disp if x["a_receber"])
     em_caixa = sum(centavos(x["valor"]) for x in disp if not x["a_receber"])
-    contas = sum(centavos(x["valor"]) for x in d["contas"] if x["tipo"] == "conta")
+    contas = sum(centavos(x["valor"]) for x in d["contas"]
+                 if x["tipo"] == "conta" and not x.get("pago"))
+    contas_pagas = sum(centavos(x["valor"]) for x in d["contas"]
+                       if x["tipo"] == "conta" and x.get("pago"))
     reservas = sum(centavos(x["valor"]) for x in d["contas"] if x["tipo"] == "reserva")
     investimentos = sum(centavos(x["valor"]) for x in d["contas"] if x["tipo"] == "investimento")
 
@@ -185,7 +190,8 @@ def calcular(d: dict) -> dict:
 
     r = dict(total_b5=total_b5, despesas_fixas=fixas, ajustes=ajustes, a_receber=a_receber,
              em_caixa=em_caixa, ativos=ativos, cartao=cartao, contas=contas,
-             reservas=reservas, investimentos=investimentos, passivos=passivos, saldo=saldo)
+             contas_pagas=contas_pagas, reservas=reservas, investimentos=investimentos,
+             passivos=passivos, saldo=saldo)
     return {k: v / 100 for k, v in r.items()}
 
 
