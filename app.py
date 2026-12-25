@@ -8,8 +8,9 @@ import streamlit as st
 
 import charts
 import storage
-from finance import (FUSO, brl, calcular, dados_iniciais, data_br, filtrar_historico,
-                     hoje, item, ler_valor, registrar_historico, validar, vencimentos)
+from finance import (FUSO, aplicar_provisionamento_mensal, brl, calcular,
+                     dados_iniciais, data_br, filtrar_historico, hoje, item,
+                     ler_valor, registrar_historico, validar, vencimentos)
 
 DIAS_EVOLUCAO = 30
 
@@ -45,6 +46,8 @@ def carregar():
         dados, versao = armazem.carregar()
         ss.dados = validar(dados) if dados else dados_iniciais()
         ss.versao = versao
+        if dados and aplicar_provisionamento_mensal(ss.dados, hoje()):
+            ss.versao = armazem.salvar(ss.dados, ss.versao)
         # Incrementa rev para renovar as chaves dos inputs com os valores recém-carregados.
         ss.rev = ss.get("rev", 0) + 1
     except Exception as e:  # sem carregar não deixamos salvar por cima
@@ -119,9 +122,13 @@ with aba_geral:
         st.success("O que já está em caixa cobre todos os compromissos.")
 
     pagas = [x for x in dados["contas"] if x["tipo"] == "conta" and x.get("pago")]
+    provisionadas = [x for x in dados["contas"] if x["tipo"] in ("reserva", "investimento") and x.get("pago")]
     if pagas:
         lista_pagas = ", ".join(f"{x['nome']} ({brl(x['valor'])})" for x in pagas)
         st.info(f"✅ Contas marcadas como pagas ({brl(r['contas_pagas'])}): {lista_pagas}".replace("$", r"\$"))
+    if provisionadas:
+        lista_prov = ", ".join(f"{x['nome']} ({brl(x['valor'])})" for x in provisionadas)
+        st.info(f"📅 Caixinhas já provisionadas no mês: {lista_prov}".replace("$", r"\$"))
 
     cartao = dados["cartao"]
     linhas_cartao = [
@@ -136,7 +143,7 @@ with aba_geral:
          ("A receber", [(x["nome"], x["valor"], "") for x in disp if x["a_receber"]])],
         [("Cartão", linhas_cartao)] +
         [(g, [(x["nome"], x["valor"], "") for x in dados["contas"]
-              if x["tipo"] == t and not (t == "conta" and x.get("pago"))])
+              if x["tipo"] == t and not x.get("pago")])
          for g, t in (("Contas", "conta"), ("Aplicações / investimentos", "investimento"), ("Reservas disponíveis", "reserva"))],
         r))
 
@@ -149,7 +156,7 @@ with aba_geral:
     st.plotly_chart(charts.compromissos(
         [(n, v, False) for n, v, _ in linhas_cartao] +
         [(x["nome"], x["valor"], x["tipo"] == "reserva") for x in dados["contas"]
-         if not (x["tipo"] == "conta" and x.get("pago"))]),
+         if not x.get("pago")]),
         config=sem_zoom, theme=None)
 
     st.subheader("Evolução do saldo")
@@ -238,12 +245,13 @@ with aba_editar:
         with st.expander("Contas a pagar e reservas"):
             for x in novo["contas"]:
                 campo(x, "valor", x["nome"], x["id"])
-                if x["tipo"] == "conta":
-                    x["pago"] = st.checkbox(
-                        "Paga neste mês (não desconta do saldo)",
-                        value=bool(x.get("pago", False)),
-                        key=f"p{rev}_{x['id']}",
-                    )
+                rotulo_pago = ("Paga neste mês (não desconta do saldo)" if x["tipo"] == "conta"
+                               else "Já provisionada neste mês (não desconta do saldo)")
+                x["pago"] = st.checkbox(
+                    rotulo_pago,
+                    value=bool(x.get("pago", False)),
+                    key=f"p{rev}_{x['id']}",
+                )
         if st.form_submit_button("💾 Salvar", type="primary", width="stretch"):
             erros = []
             for alvo, chave, texto, rotulo in campos:
@@ -281,7 +289,8 @@ with aba_contas:
 
     for x in dados[grupo]:
         k = f"{ss.rev}_{x['id']}"
-        status_pago = " · paga" if x.get("tipo") == "conta" and x.get("pago") else ""
+        status_pago = (" · paga" if x.get("tipo") == "conta"
+                       else " · provisionada") if x.get("pago") else ""
         with st.expander(f"{x['nome']} — {brl(x['valor'])}{status_pago}".replace("$", r"\$")):
             nome = st.text_input("Nome", x["nome"], key=f"n{k}")
             extra = extras(x, k)

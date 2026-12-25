@@ -4,8 +4,9 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 import charts
-from finance import (brl, calcular, dados_iniciais, filtrar_historico, hoje,
-                     ler_valor, validar, vencimentos)
+from finance import (aplicar_provisionamento_mensal, brl, calcular,
+                     dados_iniciais, filtrar_historico, hoje, ler_valor,
+                     validar, vencimentos)
 
 
 def planilha():
@@ -40,6 +41,27 @@ def test_conta_paga_nao_desconta_do_saldo():
     assert r["saldo"] == round(333.03 + 183.79, 2)
     validado = validar(d)
     assert any(x.get("pago") for x in validado["contas"])
+
+
+def test_provisionamento_mensal_dia_01():
+    d = planilha()
+    # Em dezembro/2026 inicializa sem transferir ainda.
+    assert aplicar_provisionamento_mensal(d, date(2026, 12, 25)) is True
+    assert d["provisionado_mes"] == "2026-12"
+    assert calcular(d)["reservas"] == 3216.0
+
+    # A partir de 01/01/2027, Lavanderia (216) e Fatura do Cartão (3000) vão para o ativo (em caixa)
+    # e todas as caixinhas deixam de descontar do saldo.
+    assert aplicar_provisionamento_mensal(d, date(2027, 1, 1)) is True
+    assert d["provisionado_mes"] == "2027-01"
+    disp = {x["nome"]: x["valor"] for x in d["disponibilidades"]}
+    assert disp["Caixinha Lavanderia"] == 216.0
+    assert disp["Caixinha Fatura do Cartão"] == 3000.0
+    r = calcular(d)
+    assert r["reservas"] == 0.0
+    assert r["investimentos"] == 0.0
+    # Não duplica ao rodar novamente no mesmo mês.
+    assert aplicar_provisionamento_mensal(d, date(2027, 1, 2)) is False
 
 
 @pytest.mark.parametrize("ref,atual,prox", [

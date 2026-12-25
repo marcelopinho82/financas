@@ -102,6 +102,7 @@ def dados_iniciais() -> dict:
     return {
         "versao": 1,
         "atualizado_em": None,
+        "provisionado_mes": None,
         "cartao": {"total_pendente": 0.0, "fatura_atual": 0.0, "proxima_fatura": 0.0, "fatura_paga_ate": None},
         "ajustes": [item("Condomínio CSB"), item("Prestação Connect Square")],
         "disponibilidades": [
@@ -137,8 +138,7 @@ def validar(d) -> dict:
                 if nome == "contas":
                     t = x.get("tipo")
                     y["tipo"] = t if t in ("reserva", "investimento") else "conta"
-                    if y["tipo"] == "conta":
-                        y["pago"] = bool(x.get("pago", False))
+                    y["pago"] = bool(x.get("pago", False))
                 saida.append(y)
             if len({y["id"] for y in saida}) != len(saida):
                 raise ValueError(f"ids repetidos em {nome}")
@@ -151,6 +151,7 @@ def validar(d) -> dict:
         return {
             "versao": 1,
             "atualizado_em": d.get("atualizado_em"),
+            "provisionado_mes": d.get("provisionado_mes"),
             "cartao": cartao,
             "ajustes": lista("ajustes"),
             "disponibilidades": lista("disponibilidades"),
@@ -187,8 +188,10 @@ def calcular(d: dict) -> dict:
                  if x["tipo"] == "conta" and not x.get("pago"))
     contas_pagas = sum(centavos(x["valor"]) for x in d["contas"]
                        if x["tipo"] == "conta" and x.get("pago"))
-    reservas = sum(centavos(x["valor"]) for x in d["contas"] if x["tipo"] == "reserva")
-    investimentos = sum(centavos(x["valor"]) for x in d["contas"] if x["tipo"] == "investimento")
+    reservas = sum(centavos(x["valor"]) for x in d["contas"]
+                   if x["tipo"] == "reserva" and not x.get("pago"))
+    investimentos = sum(centavos(x["valor"]) for x in d["contas"]
+                        if x["tipo"] == "investimento" and not x.get("pago"))
 
     ativos = a_receber + em_caixa
     cartao = fatura + proxima + fixas
@@ -200,6 +203,41 @@ def calcular(d: dict) -> dict:
              contas_pagas=contas_pagas, reservas=reservas, investimentos=investimentos,
              passivos=passivos, saldo=saldo)
     return {k: v / 100 for k, v in r.items()}
+
+
+def aplicar_provisionamento_mensal(d: dict, ref: date | None = None) -> bool:
+    """A partir do dia 01 de cada mês, move reservas líquidas para o ativo (em caixa)
+    e marca as caixinhas como provisionadas para não descontarem mais do saldo.
+
+    Retorna True se houve alteração em ``d``.
+    """
+    if ref is None:
+        ref = hoje()
+    mes_atual = f"{ref.year:04d}-{ref.month:02d}"
+    anterior = d.get("provisionado_mes")
+    if not anterior:
+        d["provisionado_mes"] = mes_atual
+        return True
+    if mes_atual <= str(anterior):
+        return False
+
+    disp_por_nome = {
+        x["nome"].strip().lower(): x
+        for x in d["disponibilidades"]
+        if not x.get("a_receber")
+    }
+    for x in d["contas"]:
+        if x.get("pago"):
+            continue
+        if x["tipo"] == "reserva" and centavos(x["valor"]) > 0:
+            alvo = disp_por_nome.get(x["nome"].strip().lower())
+            if alvo is not None:
+                alvo["valor"] = round((centavos(alvo["valor"]) + centavos(x["valor"])) / 100, 2)
+        if x["tipo"] in ("reserva", "investimento"):
+            x["pago"] = True
+
+    d["provisionado_mes"] = mes_atual
+    return True
 
 
 def registrar_historico(d: dict, ref: date) -> None:
