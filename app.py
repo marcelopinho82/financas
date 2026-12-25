@@ -177,11 +177,11 @@ with aba_geral:
     st.plotly_chart(charts.cascata(r), config=sem_zoom, theme=None)
 
     st.subheader("Maiores compromissos")
-    st.caption("Laranja: a pagar. Verde: reserva (dinheiro que continua seu).")
+    st.caption("Contas e compromissos a pagar (sem reservas).")
     st.plotly_chart(charts.compromissos(
         [(n, v, False) for n, v, _ in linhas_cartao] +
-        [(x["nome"], x["valor"], x["tipo"] == "reserva") for x in dados["contas"]
-         if not x.get("pago")]),
+        [(x["nome"], x["valor"], False) for x in dados["contas"]
+         if x["tipo"] != "reserva" and not x.get("pago")]),
         config=sem_zoom, theme=None)
 
     st.subheader("Evolução do saldo")
