@@ -49,7 +49,7 @@ Cada salvamento vira um commit no repositório de dados, permitindo recuperar ve
 
 ## Cálculo (igual à planilha)
 
-- **Despesas fixas** = Total pendente − Fatura atual − Ajustes do total pendente *(ex.: Condomínio + Prestação)*
+- **Despesas fixas** = Total pendente − Ajustes do total pendente *(ex.: Condomínio + Prestação)*
 - **Saldo** = Disponibilidades − (Fatura atual + Próxima fatura + Despesas fixas + contas + reservas)
 - No JSON, valores do cartão e das contas são armazenados positivos quando há algo a pagar (na planilha aparecem negativos).
 - **Vencimento**: dia 01 de cada mês, ou o próximo dia útil bancário (feriados bancários nacionais; não considera feriados locais).

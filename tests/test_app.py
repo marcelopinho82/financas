@@ -11,7 +11,7 @@ from finance import (brl, calcular, dados_iniciais, filtrar_historico, hoje,
 def planilha():
     """Valores de exemplo com o mesmo desenho da planilha."""
     d = dados_iniciais()
-    d["cartao"] = dict(total_pendente=8709.23, fatura_atual=5073.66, proxima_fatura=442.61)
+    d["cartao"] = dict(total_pendente=3635.57, fatura_atual=5073.66, proxima_fatura=442.61)
     for x, v in zip(d["ajustes"], [1177.78, 510]):
         x["valor"] = v
     for x, v in zip(d["disponibilidades"], [10246.30, 0, 0, 5625.45]):
@@ -66,8 +66,8 @@ def test_fluxo_no_app(tmp_path, monkeypatch):
     assert not at.exception
     d = storage.ArquivoLocal(str(arq)).carregar()[0]
     assert d["cartao"]["fatura_atual"] == 5000 and len(d["historico"]) == 1
-    # fatura menor aumenta "despesas fixas" na mesma proporção: saldo não muda
-    assert calcular(d)["saldo"] == 333.03
+    # fatura menor aumenta o saldo na mesma proporção (despesas fixas não depende da fatura atual)
+    assert calcular(d)["saldo"] == 406.69
     next(t for t in at.text_input if t.label == "Nome do novo item").set_value("Gás")
     next(b for b in at.button if "Adicionar" in b.label).click().run()
     assert not at.exception

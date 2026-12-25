@@ -168,7 +168,7 @@ def calcular(d: dict) -> dict:
     proxima = centavos(c["proxima_fatura"])
     ajustes = sum(centavos(x["valor"]) for x in d["ajustes"])
 
-    total_b5 = (-pendente + ajustes) - (-fatura)          # B5 = (B1+B2+B3)-B4
+    total_b5 = -pendente + ajustes                        # B5 = B1+B2+B3 (total pendente − ajustes)
     fixas = -total_b5                                     # B16 = B5 (aqui como valor a pagar)
 
     disp = d["disponibilidades"]

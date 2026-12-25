@@ -120,7 +120,7 @@ with aba_geral:
     linhas_cartao = [
         ("Fatura atual", cartao["fatura_atual"], f"vence {data_br(venc_atual)}"),
         ("Próxima fatura", cartao["proxima_fatura"], f"vence {data_br(venc_prox)}"),
-        ("Despesas fixas", r["despesas_fixas"], "total pendente − fatura atual − ajustes"),
+        ("Despesas fixas", r["despesas_fixas"], "total pendente − ajustes"),
     ]
     disp = dados["disponibilidades"]
     st.subheader("Balanço")
