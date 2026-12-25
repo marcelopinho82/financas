@@ -45,11 +45,23 @@ def cascata(r):
         else:
             novo = corrente + v
             bases.append(min(corrente, novo)); alturas.append(abs(v)); corrente = novo
+    ativos = r["ativos"]
+
+    def fmt_cascata(i, v, curto=True):
+        val = brl(v).replace("R$ ", "") if curto else brl(v)
+        if ativos <= 0:
+            return val
+        pct = (v / ativos) if i in (0, len(valores) - 1) else (abs(v) / ativos)
+        sep = "<br>" if curto else " "
+        return f"{val}{sep}({pct:.0%})" if curto else f"{val} ({pct:.1%})"
+
     cores = [c for _, _, c in etapas]
     fig = go.Figure(go.Bar(
         x=nomes, y=alturas, base=bases, marker=dict(color=cores, cornerradius=4),
-        text=[brl(v).replace("R$ ", "") for v in valores], textposition="outside",
-        cliponaxis=False, customdata=[brl(v) for v in valores],
+        text=[fmt_cascata(i, v, curto=True) for i, v in enumerate(valores)],
+        textposition="outside",
+        cliponaxis=False,
+        customdata=[fmt_cascata(i, v, curto=False) for i, v in enumerate(valores)],
         hovertemplate="%{x}: %{customdata}<extra></extra>",
     ))
     fig.update_yaxes(showticklabels=False, showgrid=False)

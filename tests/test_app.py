@@ -111,6 +111,13 @@ def test_compromissos_percentual():
     assert list(fig.data[0].text) == ["250,00 (25%)", "750,00 (75%)"]
 
 
+def test_cascata_percentual():
+    r = calcular(planilha())
+    fig = charts.cascata(r)
+    assert "(100%)" in fig.data[0].text[0]
+    assert all("%)" in t for t in fig.data[0].text)
+
+
 @pytest.mark.parametrize("ref,atual,prox", [
     (date(2026, 12, 22), date(2027, 1, 4), date(2027, 2, 1)),
     (date(2027, 1, 4), date(2027, 1, 4), date(2027, 2, 1)),
