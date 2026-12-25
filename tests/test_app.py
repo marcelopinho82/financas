@@ -58,6 +58,8 @@ def test_provisionamento_mensal_dia_01():
     assert disp["Caixinha Lavanderia"] == 216.0
     assert disp["Caixinha Fatura do Cartão"] == 3000.0
     r = calcular(d)
+    assert d["cartao"]["total_pendente"] == 0.0
+    assert r["despesas_fixas"] == 0.0
     assert r["reservas"] == 0.0
     assert r["investimentos"] == 0.0
     # Não duplica ao rodar novamente no mesmo mês.

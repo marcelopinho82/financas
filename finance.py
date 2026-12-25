@@ -180,8 +180,8 @@ def calcular(d: dict) -> dict:
     proxima = centavos(c["proxima_fatura"])
     ajustes = sum(centavos(x["valor"]) for x in d["ajustes"])
 
-    total_b5 = -pendente + ajustes                        # B5 = B1+B2+B3 (total pendente − ajustes)
-    fixas = -total_b5                                     # B16 = B5 (aqui como valor a pagar)
+    fixas = max(0, pendente - ajustes)                     # B16 = max(0, total pendente − ajustes)
+    total_b5 = -fixas                                     # B5 = -B16
 
     disp = d["disponibilidades"]
     a_receber = sum(centavos(x["valor"]) for x in disp if x["a_receber"])
@@ -218,7 +218,8 @@ def aplicar_provisionamento_mensal(d: dict, ref: date | None = None) -> bool:
     mes_atual = f"{ref.year:04d}-{ref.month:02d}"
     anterior = d.get("provisionado_mes")
     if not anterior:
-        d["provisionado_mes"] = mes_atual
+        d["cartao"]["total_pendente"] = 0.0
+    d["provisionado_mes"] = mes_atual
         return True
     if mes_atual <= str(anterior):
         return False
@@ -238,6 +239,7 @@ def aplicar_provisionamento_mensal(d: dict, ref: date | None = None) -> bool:
         if x["tipo"] in ("reserva", "investimento"):
             x["pago"] = True
 
+    d["cartao"]["total_pendente"] = 0.0
     d["provisionado_mes"] = mes_atual
     return True
 
