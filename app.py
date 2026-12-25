@@ -9,8 +9,9 @@ import streamlit as st
 import charts
 import storage
 from finance import (FUSO, aplicar_provisionamento_mensal, brl, calcular,
-                     dados_iniciais, data_br, filtrar_historico, hoje, item,
-                     ler_valor, provisionado_cartao, registrar_historico,
+                     dados_iniciais, data_br, fechar_fatura_mensal,
+                     filtrar_historico, hoje, item, ler_valor,
+                     provisionado_cartao, registrar_historico,
                      reiniciar_pagamentos_mensal, validar, vencimentos)
 
 DIAS_EVOLUCAO = 30
@@ -51,6 +52,7 @@ def carregar():
         if dados:
             mudou = aplicar_provisionamento_mensal(ss.dados, ref_hoje)
             mudou = reiniciar_pagamentos_mensal(ss.dados, ref_hoje) or mudou
+            mudou = fechar_fatura_mensal(ss.dados, ref_hoje) or mudou
             if mudou:
                 ss.versao = armazem.salvar(ss.dados, ss.versao)
         # Incrementa rev para renovar as chaves dos inputs com os valores recém-carregados.
@@ -138,9 +140,13 @@ with aba_geral:
     cartao = dados["cartao"]
     linhas_cartao = [
         ("Fatura atual", cartao["fatura_atual"], f"vence {data_br(venc_atual)}"),
-        ("Próxima fatura", cartao["proxima_fatura"], f"vence {data_br(venc_prox)}"),
         ("Despesas fixas", r["despesas_fixas"], "total pendente − ajustes"),
     ]
+    if cartao["proxima_fatura"] > 0:
+        st.caption(
+            f"Próxima fatura (vence {data_br(venc_prox)}): **{brl(cartao['proxima_fatura'])}** "
+            f"— não desconta do saldo atual.".replace("$", r"\$")
+        )
     disp = dados["disponibilidades"]
     st.subheader("Balanço")
     st.html(charts.balanco(

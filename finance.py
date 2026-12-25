@@ -104,7 +104,13 @@ def dados_iniciais() -> dict:
         "atualizado_em": None,
         "provisionado_mes": None,
         "reiniciado_mes": None,
-        "cartao": {"total_pendente": 0.0, "fatura_atual": 0.0, "proxima_fatura": 0.0, "fatura_paga_ate": None},
+        "cartao": {
+            "total_pendente": 0.0,
+            "fatura_atual": 0.0,
+            "proxima_fatura": 0.0,
+            "fatura_paga_ate": None,
+            "fechado_mes": None,
+        },
         "ajustes": [item("Condomínio CSB"), item("Prestação Connect Square")],
         "disponibilidades": [
             item("Próximo Salário", a_receber=True),
@@ -149,6 +155,8 @@ def validar(d) -> dict:
                   for k in ("total_pendente", "fatura_atual", "proxima_fatura")}
         if d["cartao"].get("fatura_paga_ate"):
             cartao["fatura_paga_ate"] = str(d["cartao"]["fatura_paga_ate"])
+        if d["cartao"].get("fechado_mes"):
+            cartao["fechado_mes"] = str(d["cartao"]["fechado_mes"])
         return {
             "versao": 1,
             "atualizado_em": d.get("atualizado_em"),
@@ -196,7 +204,7 @@ def calcular(d: dict) -> dict:
                         if x["tipo"] == "investimento" and not x.get("pago"))
 
     ativos = a_receber + em_caixa
-    cartao = fatura + proxima + fixas
+    cartao = fatura + fixas
     passivos = cartao + contas + reservas + investimentos
     saldo = ativos - passivos                             # B25 = SOMA(B8:B24)
 
@@ -280,6 +288,34 @@ def reiniciar_pagamentos_mensal(d: dict, ref: date | None = None) -> bool:
     for x in d["contas"]:
         x["pago"] = False
     d["reiniciado_mes"] = mes_atual
+    return True
+
+
+def fechar_fatura_mensal(d: dict, ref: date | None = None) -> bool:
+    """Após o dia 25 de cada mês, promove ``proxima_fatura`` para ``fatura_atual``
+    e zera ``proxima_fatura`` para o novo ciclo.
+
+    Retorna True se houve alteração em ``d``.
+    """
+    if ref is None:
+        ref = hoje()
+    mes_atual = f"{ref.year:04d}-{ref.month:02d}"
+    cartao = d["cartao"]
+    anterior = cartao.get("fechado_mes")
+    if not anterior:
+        if ref.day <= 25:
+            ano, mes = (ref.year - 1, 12) if ref.month == 1 else (ref.year, ref.month - 1)
+            cartao["fechado_mes"] = f"{ano:04d}-{mes:02d}"
+        else:
+            cartao["fechado_mes"] = mes_atual
+        return True
+    if ref.day <= 25 or mes_atual <= str(anterior):
+        return False
+
+    if centavos(cartao["proxima_fatura"]) > 0:
+        cartao["fatura_atual"] = cartao["proxima_fatura"]
+        cartao["proxima_fatura"] = 0.0
+    cartao["fechado_mes"] = mes_atual
     return True
 
 

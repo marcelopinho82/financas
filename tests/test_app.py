@@ -5,9 +5,9 @@ from streamlit.testing.v1 import AppTest
 
 import charts
 from finance import (aplicar_provisionamento_mensal, brl, calcular,
-                     dados_iniciais, filtrar_historico, hoje, ler_valor,
-                     provisionado_cartao, reiniciar_pagamentos_mensal,
-                     validar, vencimentos)
+                     dados_iniciais, fechar_fatura_mensal, filtrar_historico,
+                     hoje, ler_valor, provisionado_cartao,
+                     reiniciar_pagamentos_mensal, validar, vencimentos)
 
 
 def planilha():
@@ -26,7 +26,7 @@ def planilha():
 def test_igual_a_planilha():
     r = calcular(planilha())
     assert r["total_b5"] == -1947.79
-    assert r["saldo"] == 333.03
+    assert r["saldo"] == 775.64
     assert r["reservas"] == 3216.0
     assert r["investimentos"] == 2559.5
 
@@ -92,6 +92,20 @@ def test_limite_cartao_e_provisionado():
     assert list(fig.data[0].x) == [3000.0, 2100.0]
 
 
+def test_fechar_fatura_apos_dia_25():
+    d = planilha()
+    assert fechar_fatura_mensal(d, date(2026, 12, 25)) is True
+    assert d["cartao"]["fechado_mes"] == "2026-11"
+    assert d["cartao"]["fatura_atual"] == 5073.66
+    # Depois do dia 25, próxima fatura vira fatura atual e próxima zera.
+    assert fechar_fatura_mensal(d, date(2026, 12, 26)) is True
+    assert d["cartao"]["fechado_mes"] == "2026-12"
+    assert d["cartao"]["fatura_atual"] == 442.61
+    assert d["cartao"]["proxima_fatura"] == 0.0
+    # Não repete no mesmo mês.
+    assert fechar_fatura_mensal(d, date(2026, 12, 27)) is False
+
+
 @pytest.mark.parametrize("ref,atual,prox", [
     (date(2026, 12, 22), date(2027, 1, 4), date(2027, 2, 1)),
     (date(2027, 1, 4), date(2027, 1, 4), date(2027, 2, 1)),
@@ -129,15 +143,15 @@ def test_fluxo_no_app(tmp_path, monkeypatch):
     storage.ArquivoLocal(str(arq)).salvar(planilha(), None)
     at = AppTest.from_file("../app.py", default_timeout=30).run()
     assert not at.exception
-    assert at.metric[0].value == "R$ 333,03"
-    assert at.metric[1].value == "R$ 3.549,03"
+    assert at.metric[0].value == "R$ 775,64"
+    assert at.metric[1].value == "R$ 3.991,64"
     next(t for t in at.text_input if t.label.startswith("Fatura atual")).set_value("5.000,00")
     next(b for b in at.button if "Salvar" in b.label and b.proto.is_form_submitter).click().run()
     assert not at.exception
     d = storage.ArquivoLocal(str(arq)).carregar()[0]
     assert d["cartao"]["fatura_atual"] == 5000 and len(d["historico"]) == 1
     # fatura menor aumenta o saldo na mesma proporção (despesas fixas não depende da fatura atual)
-    assert calcular(d)["saldo"] == 406.69
+    assert calcular(d)["saldo"] == 849.30
     next(t for t in at.text_input if t.label == "Nome do novo item").set_value("Gás")
     next(b for b in at.button if "Adicionar" in b.label).click().run()
     assert not at.exception
