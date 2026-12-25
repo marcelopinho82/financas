@@ -10,7 +10,8 @@ import charts
 import storage
 from finance import (FUSO, aplicar_provisionamento_mensal, brl, calcular,
                      dados_iniciais, data_br, filtrar_historico, hoje, item,
-                     ler_valor, registrar_historico, validar, vencimentos)
+                     ler_valor, registrar_historico,
+                     reiniciar_pagamentos_mensal, validar, vencimentos)
 
 DIAS_EVOLUCAO = 30
 
@@ -46,8 +47,12 @@ def carregar():
         dados, versao = armazem.carregar()
         ss.dados = validar(dados) if dados else dados_iniciais()
         ss.versao = versao
-        if dados and aplicar_provisionamento_mensal(ss.dados, hoje()):
-            ss.versao = armazem.salvar(ss.dados, ss.versao)
+        ref_hoje = hoje()
+        if dados:
+            mudou = aplicar_provisionamento_mensal(ss.dados, ref_hoje)
+            mudou = reiniciar_pagamentos_mensal(ss.dados, ref_hoje) or mudou
+            if mudou:
+                ss.versao = armazem.salvar(ss.dados, ss.versao)
         # Incrementa rev para renovar as chaves dos inputs com os valores recém-carregados.
         ss.rev = ss.get("rev", 0) + 1
     except Exception as e:  # sem carregar não deixamos salvar por cima

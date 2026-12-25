@@ -6,7 +6,7 @@ from streamlit.testing.v1 import AppTest
 import charts
 from finance import (aplicar_provisionamento_mensal, brl, calcular,
                      dados_iniciais, filtrar_historico, hoje, ler_valor,
-                     validar, vencimentos)
+                     reiniciar_pagamentos_mensal, validar, vencimentos)
 
 
 def planilha():
@@ -62,6 +62,20 @@ def test_provisionamento_mensal_dia_01():
     assert r["investimentos"] == 0.0
     # Não duplica ao rodar novamente no mesmo mês.
     assert aplicar_provisionamento_mensal(d, date(2027, 1, 2)) is False
+
+    # Inicializa reiniciado_mes em 02/01 (< dia 15 -> registra mês anterior "2026-12").
+    assert reiniciar_pagamentos_mensal(d, date(2027, 1, 2)) is True
+    assert d["reiniciado_mes"] == "2026-12"
+    # Antes do dia 15, mantém tudo marcado como pago/provisionado.
+    assert reiniciar_pagamentos_mensal(d, date(2027, 1, 14)) is False
+    assert all(x["pago"] for x in d["contas"] if x["tipo"] in ("reserva", "investimento"))
+
+    # No dia 15, desmarca tudo para o próximo ciclo.
+    assert reiniciar_pagamentos_mensal(d, date(2027, 1, 15)) is True
+    assert d["reiniciado_mes"] == "2027-01"
+    assert not any(x.get("pago") for x in d["contas"])
+    # Não desmarca de novo no mesmo mês se o usuário marcar algo após o dia 15.
+    assert reiniciar_pagamentos_mensal(d, date(2027, 1, 20)) is False
 
 
 @pytest.mark.parametrize("ref,atual,prox", [

@@ -103,6 +103,7 @@ def dados_iniciais() -> dict:
         "versao": 1,
         "atualizado_em": None,
         "provisionado_mes": None,
+        "reiniciado_mes": None,
         "cartao": {"total_pendente": 0.0, "fatura_atual": 0.0, "proxima_fatura": 0.0, "fatura_paga_ate": None},
         "ajustes": [item("Condomínio CSB"), item("Prestação Connect Square")],
         "disponibilidades": [
@@ -152,6 +153,7 @@ def validar(d) -> dict:
             "versao": 1,
             "atualizado_em": d.get("atualizado_em"),
             "provisionado_mes": d.get("provisionado_mes"),
+            "reiniciado_mes": d.get("reiniciado_mes"),
             "cartao": cartao,
             "ajustes": lista("ajustes"),
             "disponibilidades": lista("disponibilidades"),
@@ -237,6 +239,32 @@ def aplicar_provisionamento_mensal(d: dict, ref: date | None = None) -> bool:
             x["pago"] = True
 
     d["provisionado_mes"] = mes_atual
+    return True
+
+
+def reiniciar_pagamentos_mensal(d: dict, ref: date | None = None) -> bool:
+    """A partir do dia 15 de cada mês, desmarca contas e caixinhas pagas/provisionadas
+    para que voltem a ser computadas no próximo ciclo.
+
+    Retorna True se houve alteração em ``d``.
+    """
+    if ref is None:
+        ref = hoje()
+    mes_atual = f"{ref.year:04d}-{ref.month:02d}"
+    anterior = d.get("reiniciado_mes")
+    if not anterior:
+        if ref.day < 15:
+            ano, mes = (ref.year - 1, 12) if ref.month == 1 else (ref.year, ref.month - 1)
+            d["reiniciado_mes"] = f"{ano:04d}-{mes:02d}"
+        else:
+            d["reiniciado_mes"] = mes_atual
+        return True
+    if ref.day < 15 or mes_atual <= str(anterior):
+        return False
+
+    for x in d["contas"]:
+        x["pago"] = False
+    d["reiniciado_mes"] = mes_atual
     return True
 
 
