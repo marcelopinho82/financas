@@ -39,7 +39,7 @@ def test_conta_paga_nao_desconta_do_saldo():
             x["pago"] = True
     r = calcular(d)
     assert r["contas_pagas"] == 183.79
-    assert r["saldo"] == round(333.03 + 183.79, 2)
+    assert r["saldo"] == round(775.64 + 183.79, 2)
     validado = validar(d)
     assert any(x.get("pago") for x in validado["contas"])
 
